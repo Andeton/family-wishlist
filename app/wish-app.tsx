@@ -6,6 +6,7 @@ import { fmtDate, fmtShort, money, relDays } from "@/lib/format";
 import { type ActionResult, type GuestLink, type Member, THEME_BAR, THEMES, type Theme, type Wish } from "@/lib/types";
 import * as act from "./actions";
 import Board from "./board";
+import Pet from "./pet";
 import Cloud from "./cloud";
 import { LangContext, useT } from "./lang";
 
@@ -155,7 +156,6 @@ export default function WishApp({ me, members, wishes, links, today }: { me: Mem
             color={(w) => owner(w).color}
             onOpen={setSel}
             run={run}
-            pet={theme === "cute" ? () => setModal("add") : undefined}
             card={(w) => (
               <>
                 <i className={w.kind === "experience" && w.image ? "washi" : "head"} />
@@ -201,6 +201,7 @@ export default function WishApp({ me, members, wishes, links, today }: { me: Mem
         <button onClick={() => setModal("family")}>{T.family}</button>
       </nav>
 
+      {theme === "cute" && <Pet onAdd={() => setModal("add")} />}
       {modal === "add" && <AddModal close={() => setModal(null)} />}
       {modal === "family" && <FamilyModal me={me} members={members} links={links} theme={theme} pickTheme={pickTheme} counts={(id) => active.filter((w) => (id ? w.ownerId === id : !w.ownerId)).length} run={run} close={() => setModal(null)} />}
       {error && <div className="toast" role="alert">{error}</div>}

@@ -1,201 +1,282 @@
 "use client";
 
-import { type PointerEvent as RPointerEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { type PointerEvent as RPointerEvent, useEffect, useRef, useState } from "react";
 import { useT } from "./lang";
 
-export type PetRect = { id: string; x: number; y: number; w: number; h: number };
+/** Опора: верхний край элемента страницы. Без элемента — пол, нижний край окна. */
+type Plat = { el: Element | null; box: Element | null };
+type R = { x: number; y: number; w: number };
 type Pt = { x: number; y: number };
 type Step =
   | { kind: "walk"; u: number }
-  | { kind: "jump" | "fall"; card: string; u: number }
-  | { kind: "climb"; card: string; u: number; via: "ladder" | "rope" }
-  | { kind: "idle" | "sleep" | "happy" | "eat"; ms: number };
+  | { kind: "jump" | "fall"; to: Plat; u: number }
+  | { kind: "climb"; to: Plat; u: number; via: "ladder" | "rope"; from: Plat; fromU: number }
+  | { kind: "idle" | "sit" | "sleep" | "happy" | "eat"; ms: number }
+  | { kind: "hide"; ms: number; u2: number };
 type Act = "pat" | "treat" | "sleep" | "wake";
+type Menu = { x: number; y: number; below: boolean; asleep: boolean };
 
-const M = 16; // отступ от краёв карточки, чтобы не стоять на самом углу
-const SPEED = 46; // пикселей в секунду
+const SIZE = 150; // холст питомца, пикселей
+const FOOT = 107; // где на холсте подошвы
+const M = 20; // отступ от краёв опоры
+const SPEED = 52; // пикселей в секунду
+const DUCK = 74; // на сколько опускается, прячась за карточкой
 
 /**
- * Питомец доски: гуляет по верхним краям карточек, перепрыгивает на соседние, поднимается по лесенке
- * и спускается по верёвочке. Его можно взять и пересадить; по нажатию открывается меню.
- * Положение привязано к карточке, поэтому при перетаскивании карточки он едет вместе с ней.
+ * Трёхмерный питомец. Окно приложения для него — сцена: он ходит по верхним краям карточек, кнопок
+ * и окон и по нижнему краю экрана, перепрыгивает между ними, лазает по лесенке и верёвочке, прячется
+ * за карточками и выглядывает. Его можно взять и пересадить: посидит, потом пойдёт гулять дальше.
  */
-export default function Pet({ rects, onAdd }: { rects: RefObject<PetRect[]>; onAdd: () => void }) {
+export default function Pet({ onAdd }: { onAdd: () => void }) {
   const { T } = useT();
   const el = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
   const prop = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<null | { side: "l" | "c" | "r"; below: boolean; asleep: boolean }>(null);
+  const [menu, setMenu] = useState<Menu | null>(null);
   const [fx, setFx] = useState<{ key: number; kind: "hearts" | "cookie" } | null>(null);
   const api = useRef<{ act: (a: Act) => void; down: (e: RPointerEvent) => void; move: (e: RPointerEvent) => void; up: (e: RPointerEvent) => void; resume: () => void } | null>(null);
 
   useEffect(() => {
-    const node = el.current!, cork = node.parentElement!, wrap = node.closest<HTMLElement>(".boardwrap");
+    const node = el.current!, cv = canvas.current!;
     const still = matchMedia("(prefers-reduced-motion:reduce)").matches;
-    const S = () => node.offsetWidth || 46;
-    const s = { card: "", u: 0.5, dir: 1, pos: { x: 0, y: 0 } as Pt, plan: [] as Step[], step: null as Step | null, t0: 0, until: 0, from: { x: 0, y: 0 } as Pt, held: false, paused: false, mode: "idle" };
-    const drag = { on: false, px: 0, py: 0, moved: false };
+    let dead = false, raf = 0, stop = () => {};
 
-    const all = () => rects.current ?? [];
-    const find = (id: string) => all().find((r) => r.id === id);
-    const span = (r: PetRect) => Math.max(0, r.w - 2 * M);
-    const at = (r: PetRect, u: number): Pt => ({ x: r.x + (span(r) ? M + u * span(r) : r.w / 2), y: r.y });
-    const uAt = (r: PetRect, x: number) => (span(r) ? Math.min(1, Math.max(0, (x - r.x - M) / span(r))) : 0.5);
-    // какая часть доски сейчас на экране
-    const view = () => {
-      if (!wrap) return { top: -1e9, bottom: 1e9 };
-      const c = cork.getBoundingClientRect(), w = wrap.getBoundingClientRect();
-      return { top: w.top - c.top, bottom: w.bottom - c.top - 70 };
+    const FLOOR: Plat = { el: null, box: null };
+    const floorY = () => { const t = document.querySelector<HTMLElement>(".mtabs"); return t && t.offsetParent ? t.getBoundingClientRect().top : innerHeight; };
+    const rect = (p: Plat): R => {
+      if (!p.el) return { x: 6, y: floorY(), w: innerWidth - 12 };
+      const r = p.el.getBoundingClientRect();
+      return { x: r.left, y: r.top, w: r.width };
     };
-    const seen = () => { const v = view(); const list = all().filter((r) => r.y > v.top + 30 && r.y < v.bottom); return list.length ? list : all(); };
+    const usable = (p: Plat) => {
+      if (!p.el) return true;
+      if (!p.el.isConnected) return false;
+      const r = rect(p);
+      if (r.w < 44 || r.y < 76 || r.y > floorY() - 34 || r.x + r.w < 30 || r.x > innerWidth - 30) return false;
+      if (p.box) { const b = p.box.getBoundingClientRect(); if (r.y < b.top + 44 || r.y > b.bottom - 6) return false; }
+      return true;
+    };
+    /** Всё, на чём сейчас можно стоять. */
+    const collect = (): Plat[] => {
+      const out: Plat[] = [FLOOR];
+      const add = (sel: string, box?: string) => document.querySelectorAll(sel).forEach((e) => out.push({ el: e, box: box ? e.closest(box) : null }));
+      if (document.querySelector(".shade")) add(".modal"); // открыто окно: карточки под затемнением не в счёт
+      else { add(".cork.free .pin", ".boardwrap"); add(".listwrap .row .th", ".listwrap"); add(".boardtools .btn"); if (innerWidth <= 860) add(".detail"); }
+      return out.filter(usable);
+    };
+    const span = (r: R) => Math.max(0, r.w - 2 * M);
+    const at = (r: R, u: number): Pt => ({ x: r.x + (span(r) ? M + u * span(r) : r.w / 2), y: r.y });
+    const uAt = (r: R, x: number) => (span(r) ? Math.min(1, Math.max(0, (x - r.x - M) / span(r))) : 0.5);
     const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+    const same = (a: Plat, b: Plat) => a.el === b.el;
+
+    const s = {
+      plat: FLOOR, u: 0.5, dir: 1, pos: { x: innerWidth / 2, y: floorY() } as Pt, plan: [] as Step[], step: null as Step | null,
+      t0: 0, until: 0, from: { x: 0, y: 0 } as Pt, held: false, paused: false, mode: "idle", sitUntil: 0, off: 0, clip: false, air: 0, land: 0, swing: 0, shifted: false,
+    };
+    const drag = { on: false, px: 0, py: 0, moved: false, lx: 0 };
 
     const showProp = (via: "ladder" | "rope" | null, a?: Pt, b?: Pt) => {
       const p = prop.current;
       if (!p) return;
       if (!via || !a || !b) { p.dataset.on = ""; return; }
       p.className = "petprop " + via;
-      p.style.left = a.x + "px";
-      p.style.top = Math.min(a.y, b.y) - 6 + "px";
-      p.style.height = Math.abs(b.y - a.y) + 6 + "px";
+      p.style.left = (via === "rope" ? b.x : (a.x + b.x) / 2) + "px";
+      p.style.top = Math.min(a.y, b.y) - 8 + "px";
+      p.style.height = Math.abs(b.y - a.y) + 8 + "px";
       p.dataset.on = "1";
     };
 
-    const relocate = () => {
-      const list = seen();
-      if (!list.length) return false;
-      const r = list[Math.floor(Math.random() * list.length)];
-      s.card = r.id; s.u = Math.random(); s.plan = [{ kind: "happy", ms: 700 }]; s.step = null;
-      showProp(null);
-      return true;
-    };
-
-    const travel = (a: PetRect, b: PetRect): Step[] => {
-      const lo = Math.max(a.x, b.x) + M, hi = Math.min(a.x + a.w, b.x + b.w) - M;
-      if (hi - lo >= 0 && Math.abs(b.y - a.y) > 24) {
-        const x = rnd(lo, hi);
-        return [{ kind: "walk", u: uAt(a, x) }, { kind: "idle", ms: 350 }, { kind: "climb", card: b.id, u: uAt(b, x), via: b.y > a.y ? "rope" : "ladder" }, { kind: "idle", ms: rnd(600, 1600) }];
+    const travel = (b: Plat): Step[] => {
+      const ra = rect(s.plat), rb = rect(b);
+      const lo = Math.max(ra.x, rb.x) + M, hi = Math.min(ra.x + ra.w, rb.x + rb.w) - M;
+      if (hi - lo >= 0 && Math.abs(rb.y - ra.y) > 30) {
+        // пол широкий: чтобы не идти через весь экран, берём место поближе
+        const x = Math.min(hi, Math.max(lo, s.pos.x + rnd(-90, 90)));
+        return [{ kind: "walk", u: uAt(ra, x) }, { kind: "idle", ms: 350 }, { kind: "climb", to: b, u: uAt(rb, x), via: rb.y > ra.y ? "rope" : "ladder", from: s.plat, fromU: uAt(ra, x) }, { kind: "idle", ms: rnd(700, 1800) }];
       }
-      const right = b.x + b.w / 2 > a.x + a.w / 2;
-      return [{ kind: "walk", u: right ? 1 : 0 }, { kind: "idle", ms: 300 }, { kind: "jump", card: b.id, u: right ? rnd(0, 0.25) : rnd(0.75, 1) }, { kind: "idle", ms: rnd(600, 1600) }];
+      const right = rb.x + rb.w / 2 > ra.x + ra.w / 2;
+      return [{ kind: "walk", u: right ? 1 : 0 }, { kind: "idle", ms: 280 }, { kind: "jump", to: b, u: right ? rnd(0, 0.25) : rnd(0.75, 1) }, { kind: "idle", ms: rnd(700, 1800) }];
     };
-
-    const decide = (r: PetRect): Step[] => {
-      if (still) return [{ kind: "idle", ms: 4000 }];
-      const v = view();
-      if (r.y < v.top - 20 || r.y > v.bottom + 40) { relocate(); return s.plan; } // ушли со страницы прокруткой: перебираемся туда, где смотрят
+    const nearest = (n: number) => {
+      const c = s.pos;
+      return collect().filter((p) => !same(p, s.plat)).map((p) => { const r = rect(p), x = Math.min(r.x + r.w - M, Math.max(r.x + M, c.x)); return { p, d: Math.hypot(x - c.x, r.y - c.y) }; }).sort((a, b) => a.d - b.d).slice(0, n);
+    };
+    const stroll = (r: R): Step[] => {
+      // по полу гуляем недалеко, иначе уйдёт через весь экран
+      const u = span(r) > 500 ? Math.min(1, Math.max(0, s.u + rnd(-260, 260) / span(r))) : Math.random();
+      return [{ kind: "walk", u }, { kind: "idle", ms: rnd(900, 2600) }];
+    };
+    const decide = (r: R, now: number): Step[] => {
+      if (still) return [{ kind: "sit", ms: 5000 }];
+      if (s.sitUntil > now) return [{ kind: "sit", ms: s.sitUntil - now }];
       const k = Math.random();
-      if (k < 0.38) return [{ kind: "walk", u: Math.random() }, { kind: "idle", ms: rnd(900, 2600) }];
-      if (k < 0.84) {
-        const c = at(r, s.u);
-        const near = seen().filter((o) => o.id !== r.id).map((o) => ({ o, d: Math.hypot(o.x + o.w / 2 - c.x, o.y - c.y) })).sort((p, q) => p.d - q.d).slice(0, 4);
-        if (near.length) return travel(r, near[Math.floor(Math.random() * near.length)].o);
-        return [{ kind: "walk", u: Math.random() }, { kind: "idle", ms: rnd(900, 2600) }]; // идти некуда: гуляем по своей
-      }
-      if (k < 0.92) return [{ kind: "sleep", ms: rnd(6000, 11000) }];
-      return [{ kind: "idle", ms: rnd(1500, 3500) }];
+      if (k < 0.28) return stroll(r);
+      if (k < 0.7) { const near = nearest(5); if (near.length) return travel(near[Math.floor(Math.random() * near.length)].p); return stroll(r); }
+      if (k < 0.82 && s.plat.el?.classList.contains("pin") && r.w >= 100) return [{ kind: "hide", ms: 5800, u2: Math.random() }, { kind: "happy", ms: 700 }];
+      if (k < 0.9) return [{ kind: "sit", ms: rnd(3000, 6000) }];
+      if (k < 0.95) return [{ kind: "sleep", ms: rnd(6000, 10000) }];
+      return stroll(r);
     };
-
     const begin = (st: Step, now: number) => {
-      s.step = st; s.t0 = now; s.from = { ...s.pos };
-      if (st.kind === "idle" || st.kind === "sleep" || st.kind === "happy" || st.kind === "eat") s.until = now + st.ms;
+      s.step = st; s.t0 = now; s.from = { ...s.pos }; s.shifted = false;
+      if (st.kind === "idle" || st.kind === "sit" || st.kind === "sleep" || st.kind === "happy" || st.kind === "eat" || st.kind === "hide") s.until = now + st.ms;
       if (st.kind === "jump" || st.kind === "fall" || st.kind === "climb") {
-        const b = find(st.card);
-        if (!b) { s.step = null; s.plan = []; return; }
-        const to = at(b, st.u), d = Math.hypot(to.x - s.from.x, to.y - s.from.y);
-        s.until = now + (st.kind === "climb" ? Math.max(700, (d / 58) * 1000) : st.kind === "fall" ? Math.min(700, 220 + d * 1.6) : Math.min(1100, 380 + d * 2.1));
-        if (to.x !== s.from.x) s.dir = to.x > s.from.x ? 1 : -1;
-        if (st.kind === "climb") showProp(st.via, s.from, to);
+        if (!usable(st.to)) { s.step = null; s.plan = []; return; }
+        const to = at(rect(st.to), st.u), d = Math.hypot(to.x - s.from.x, to.y - s.from.y);
+        s.until = now + (st.kind === "climb" ? Math.max(800, (d / 62) * 1000) : st.kind === "fall" ? Math.min(650, 200 + d * 1.5) : Math.min(1100, 380 + d * 2.1));
+        if (Math.abs(to.x - s.from.x) > 2) s.dir = to.x > s.from.x ? 1 : -1;
       }
     };
+    const ease = (x: number) => { const v = Math.min(1, Math.max(0, x)); return v * v * (3 - 2 * v); };
 
-    let raf = 0, last = performance.now();
-    const frame = (now: number) => {
-      raf = requestAnimationFrame(frame);
-      const dt = Math.min(64, now - last); last = now;
-      if (document.hidden) return;
-      let r = find(s.card);
-      if (!r) { if (!relocate()) { node.style.visibility = "hidden"; return; } r = find(s.card)!; }
-      node.style.visibility = "";
-      let mode = "idle";
-      if (s.held) mode = "held";
-      else if (s.paused && (!s.step || s.step.kind === "idle" || s.step.kind === "walk")) { s.pos = at(r, s.u); mode = "idle"; }
-      else {
-        if (!s.step) { if (!s.plan.length) s.plan = decide(r); const next = s.plan.shift(); if (next) begin(next, now); r = find(s.card) ?? r; }
-        const st = s.step;
-        if (!st) s.pos = at(r, s.u);
-        else if (st.kind === "walk") {
-          const w = span(r), goal = st.u;
-          if (w < 2 || Math.abs(goal - s.u) * w < 1) { s.u = w < 2 ? s.u : goal; s.step = null; }
-          else { s.dir = goal > s.u ? 1 : -1; s.u += (s.dir * SPEED * dt) / 1000 / w; if ((goal - s.u) * s.dir < 0) s.u = goal; mode = "walk"; }
-          s.pos = at(r, s.u);
-        } else if (st.kind === "jump" || st.kind === "fall" || st.kind === "climb") {
-          const b = find(st.card);
-          if (!b) { s.step = null; s.plan = []; showProp(null); s.pos = at(r, s.u); }
-          else {
-            const to = at(b, st.u), p = Math.min(1, (now - s.t0) / (s.until - s.t0));
-            if (st.kind === "climb") { s.pos = { x: s.from.x + (to.x - s.from.x) * p, y: s.from.y + (to.y - s.from.y) * p }; mode = st.via === "rope" ? "down" : "up"; }
-            else if (st.kind === "fall") { s.pos = { x: s.from.x + (to.x - s.from.x) * p, y: s.from.y + (to.y - s.from.y) * p * p }; mode = "held"; }
-            else { const d = Math.hypot(to.x - s.from.x, to.y - s.from.y); s.pos = { x: s.from.x + (to.x - s.from.x) * p, y: s.from.y + (to.y - s.from.y) * p - Math.sin(Math.PI * p) * (34 + d * 0.22) }; mode = "jump"; }
-            if (p >= 1) { s.card = st.card; s.u = st.u; s.step = null; showProp(null); if (st.kind === "fall") s.plan.unshift({ kind: "happy", ms: 600 }); }
+    void (async () => {
+      let THREE: typeof import("three"), build: typeof import("./pet-model").buildPet;
+      try { [THREE, { buildPet: build }] = await Promise.all([import("three"), import("./pet-model")]); } catch { return; }
+      if (dead) return;
+      let renderer: import("three").WebGLRenderer;
+      try { renderer = new THREE.WebGLRenderer({ canvas: cv, alpha: true, antialias: true }); } catch { node.style.display = "none"; return; } // нет WebGL: живём без питомца
+      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+      renderer.setSize(SIZE, SIZE, false);
+      const scene = new THREE.Scene(), half = 1.17;
+      const cam = new THREE.OrthographicCamera(-half, half, half, -half, 0.1, 20);
+      cam.position.set(0, 1.2, 4.95); cam.lookAt(0, 0.5, 0);
+      scene.add(new THREE.AmbientLight(0xfff1f5, 1.5));
+      const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-1.5, 3, 2.5); scene.add(sun);
+      const pet = build(THREE); scene.add(pet.root);
+
+      let last = performance.now();
+      const frame = (now: number) => {
+        raf = requestAnimationFrame(frame);
+        const dt = Math.min(0.064, (now - last) / 1000); last = now;
+        if (document.hidden) return;
+        let mode = "idle", yaw = 0;
+        s.land = Math.max(0, s.land - dt * 5);
+        if (s.held) { mode = "held"; s.off = 0; s.clip = false; }
+        else {
+          // опора пропала или уехала за край: спрыгиваем на ближайшую видимую
+          const moving = s.step && (s.step.kind === "jump" || s.step.kind === "fall" || s.step.kind === "climb");
+          if (!moving && !usable(s.plat)) {
+            const near = nearest(1)[0]?.p ?? FLOOR, r = rect(near);
+            s.off = 0; s.clip = false; s.plan = []; showProp(null);
+            begin({ kind: "jump", to: near, u: uAt(r, s.pos.x) }, now);
           }
-        } else {
-          s.pos = at(r, s.u); mode = st.kind;
-          if (now >= s.until) s.step = null;
+          let r = rect(s.plat);
+          if (!s.step && !s.paused) { if (!s.plan.length) s.plan = decide(r, now); const next = s.plan.shift(); if (next) begin(next, now); r = rect(s.plat); }
+          const st = s.step;
+          if (!st) { s.pos = at(r, s.u); mode = s.paused ? "wait" : "idle"; }
+          else if (st.kind === "walk") {
+            const w = span(r), goal = st.u;
+            if (s.paused) { mode = "wait"; }
+            else if (w < 2 || Math.abs(goal - s.u) * w < 1) { s.u = w < 2 ? s.u : goal; s.step = null; }
+            else { s.dir = goal > s.u ? 1 : -1; s.u += (s.dir * SPEED * dt) / w; if ((goal - s.u) * s.dir < 0) s.u = goal; mode = "walk"; yaw = s.dir * 1.15; }
+            s.pos = at(r, s.u);
+          } else if (st.kind === "jump" || st.kind === "fall" || st.kind === "climb") {
+            if (!st.to.el?.isConnected && st.to.el) { s.step = null; s.plan = []; showProp(null); s.plat = FLOOR; s.u = uAt(rect(FLOOR), s.pos.x); }
+            else {
+              const to = at(rect(st.to), st.u), p = Math.min(1, (now - s.t0) / (s.until - s.t0));
+              if (st.kind === "climb") {
+                const a = st.from.el && !st.from.el.isConnected ? s.from : at(rect(st.from), st.fromU);
+                s.pos = { x: a.x + (to.x - a.x) * p, y: a.y + (to.y - a.y) * p }; mode = st.via === "rope" ? "down" : "up"; yaw = st.via === "rope" ? 0 : Math.PI;
+                showProp(st.via, a, to);
+              } else if (st.kind === "fall") { s.pos = { x: s.from.x + (to.x - s.from.x) * p, y: s.from.y + (to.y - s.from.y) * p * p }; mode = "fall"; s.air = p; }
+              else { const d = Math.hypot(to.x - s.from.x, to.y - s.from.y); s.pos = { x: s.from.x + (to.x - s.from.x) * p, y: s.from.y + (to.y - s.from.y) * p - Math.sin(Math.PI * p) * (36 + d * 0.22) }; mode = "jump"; s.air = p; yaw = s.dir * 0.95; }
+              if (p >= 1) { s.plat = st.to; s.u = st.u; s.step = null; showProp(null); if (st.kind !== "climb") s.land = 1; }
+            }
+          } else if (st.kind === "hide") {
+            // прячется за карточкой: опускается за её верхний край, выглядывает, перебегает и выглядывает снова
+            const e = now - s.t0; s.clip = true;
+            if (e < 500) { s.off = ease(e / 500) * DUCK; mode = "jump"; s.air = 0.5; yaw = Math.PI; }
+            else if (e < 1300) { s.off = DUCK; mode = "idle"; }
+            else if (e < 2900) { s.off = DUCK - ease((e - 1300) / 260) * DUCK * 0.56; mode = "peek"; }
+            else if (e < 3500) { s.off = DUCK * 0.44 + ease((e - 2900) / 220) * DUCK * 0.56; mode = "idle"; if (e > 3150 && !s.shifted) { s.u = st.u2; s.shifted = true; } }
+            else if (e < 5200) { s.off = DUCK - ease((e - 3500) / 260) * DUCK * 0.6; mode = "peek"; }
+            else { s.off = DUCK * 0.4 * (1 - ease((e - 5200) / 600)); mode = "jump"; s.air = 0.3; }
+            s.pos = at(r, s.u);
+            if (now >= s.until) { s.step = null; s.off = 0; s.clip = false; s.land = 0.6; }
+          } else {
+            s.pos = at(r, s.u); mode = st.kind;
+            if (now >= s.until) s.step = null;
+          }
         }
-      }
-      s.mode = mode;
-      const size = S();
-      node.style.transform = `translate3d(${(s.pos.x - size / 2).toFixed(1)}px,${(s.pos.y - size + size * 0.1).toFixed(1)}px,0)`;
-      if (node.dataset.mode !== mode) node.dataset.mode = mode;
-      const dir = s.dir > 0 ? "r" : "l";
-      if (node.dataset.dir !== dir) node.dataset.dir = dir;
-    };
-    raf = requestAnimationFrame(frame);
+        s.mode = mode;
+        s.swing *= 0.9;
+        // положение на экране и обрезка: за краем карточки и за границей прокручиваемой области
+        const left = s.pos.x - SIZE / 2, top = s.pos.y + s.off - FOOT;
+        node.style.transform = `translate3d(${left.toFixed(1)}px,${top.toFixed(1)}px,0)`;
+        let ct = 0, cb = 0;
+        const riding = !s.held && s.plat.box && !(s.step && (s.step.kind === "jump" || s.step.kind === "fall" || s.step.kind === "climb"));
+        if (riding) { const b = s.plat.box!.getBoundingClientRect(); ct = Math.max(0, b.top - top); cb = Math.max(0, top + SIZE - b.bottom); }
+        if (s.clip) cb = Math.max(cb, SIZE - (FOOT - s.off) + 1);
+        const clip = ct || cb ? `inset(${ct.toFixed(0)}px 0 ${cb.toFixed(0)}px 0)` : "";
+        if (node.style.clipPath !== clip) node.style.clipPath = clip;
+        if (node.dataset.mode !== mode) node.dataset.mode = mode;
+        const ground = !s.held && !s.clip && mode !== "jump" && mode !== "fall" && mode !== "up" && mode !== "down" ? "1" : "";
+        if (node.dataset.ground !== ground) node.dataset.ground = ground;
+        if (node.style.visibility) node.style.visibility = "";
+        pet.pose({ mode, t: now / 1000, yaw, air: s.air, swing: s.swing, land: s.land }, dt);
+        renderer.render(scene, cam);
+      };
+      raf = requestAnimationFrame(frame);
 
-    const local = (e: RPointerEvent): Pt => { const c = cork.getBoundingClientRect(); return { x: e.clientX - c.left, y: e.clientY - c.top + S() * 0.45 }; };
-    api.current = {
-      act(a) {
-        s.paused = false; showProp(null);
-        if (a === "pat") { s.plan = [{ kind: "happy", ms: 1500 }]; setFx({ key: Date.now(), kind: "hearts" }); }
-        if (a === "treat") { s.plan = [{ kind: "eat", ms: 1700 }, { kind: "happy", ms: 1000 }]; setFx({ key: Date.now(), kind: "cookie" }); }
-        if (a === "sleep") s.plan = [{ kind: "sleep", ms: 20000 }];
-        if (a === "wake") s.plan = [{ kind: "happy", ms: 900 }];
-        if (s.step && (s.step.kind === "jump" || s.step.kind === "climb" || s.step.kind === "fall")) return; // закончит движение и займётся
-        s.step = null;
-      },
-      resume() { s.paused = false; },
-      down(e) { drag.on = true; drag.moved = false; drag.px = e.clientX; drag.py = e.clientY; node.setPointerCapture(e.pointerId); },
-      move(e) {
-        if (!drag.on) return;
-        if (!drag.moved && Math.hypot(e.clientX - drag.px, e.clientY - drag.py) < 7) return;
-        drag.moved = true; s.held = true; s.step = null; s.plan = []; showProp(null); setMenu(null);
-        s.pos = local(e);
-      },
-      up(e) {
-        if (!drag.on) return;
-        drag.on = false;
-        if (!drag.moved) {
-          // нажатие: открыть или закрыть меню
-          setMenu((m) => {
-            if (m) { s.paused = false; return null; }
-            s.paused = true;
-            const W = cork.clientWidth, v = view();
-            return { side: s.pos.x < 120 ? "l" : s.pos.x > W - 120 ? "r" : "c", below: s.pos.y - v.top < S() + 250, asleep: s.mode === "sleep" };
-          });
-          return;
-        }
-        // отпустили: падает на ближайшую карточку
-        s.held = false;
-        const p = local(e);
-        let best: PetRect | null = null, bd = Infinity;
-        for (const r of all()) { const x = Math.min(r.x + r.w - M, Math.max(r.x + M, p.x)); const d = Math.hypot(x - p.x, (r.y - p.y) * (r.y < p.y ? 1.6 : 1)); if (d < bd) { bd = d; best = r; } }
-        if (!best) return;
-        s.pos = p;
-        begin({ kind: "fall", card: best.id, u: uAt(best, p.x) }, performance.now());
-      },
-    };
-    return () => { cancelAnimationFrame(raf); api.current = null; };
-  }, [rects]);
+      api.current = {
+        act(a) {
+          s.paused = false; s.sitUntil = 0;
+          if (a === "pat") { s.plan = [{ kind: "happy", ms: 1500 }]; pet.twirl(); setFx({ key: Date.now(), kind: "hearts" }); }
+          if (a === "treat") { s.plan = [{ kind: "eat", ms: 1700 }, { kind: "happy", ms: 1000 }]; setFx({ key: Date.now(), kind: "cookie" }); }
+          if (a === "sleep") s.plan = [{ kind: "sleep", ms: 20000 }];
+          if (a === "wake") { s.plan = [{ kind: "happy", ms: 900 }]; pet.twirl(); }
+          if (s.step && (s.step.kind === "jump" || s.step.kind === "climb" || s.step.kind === "fall")) return; // сначала закончит движение
+          s.step = null; s.off = 0; s.clip = false;
+        },
+        resume() { s.paused = false; },
+        down(e) { drag.on = true; drag.moved = false; drag.px = drag.lx = e.clientX; drag.py = e.clientY; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); },
+        move(e) {
+          if (!drag.on) return;
+          if (!drag.moved && Math.hypot(e.clientX - drag.px, e.clientY - drag.py) < 7) return;
+          drag.moved = true; s.held = true; s.step = null; s.plan = []; showProp(null); setMenu(null);
+          s.swing = Math.max(-1, Math.min(1, s.swing + (e.clientX - drag.lx) / 26)); drag.lx = e.clientX;
+          s.pos = { x: e.clientX, y: e.clientY + 34 };
+        },
+        up(e) {
+          if (!drag.on) return;
+          drag.on = false;
+          if (!drag.moved) {
+            setMenu((m) => {
+              if (m) { s.paused = false; return null; }
+              s.paused = true;
+              return { x: Math.min(innerWidth - 116, Math.max(116, s.pos.x)), y: s.pos.y + s.off, below: s.pos.y + s.off < 330, asleep: s.mode === "sleep" };
+            });
+            return;
+          }
+          // отпустили: садится на то, над чем или на чём его отпустили, и какое-то время сидит там
+          s.held = false;
+          const p = { x: e.clientX, y: e.clientY + 34 };
+          let best: Plat = FLOOR, by = Infinity;
+          for (const pl of collect()) {
+            const r = rect(pl);
+            if (p.x < r.x || p.x > r.x + r.w) continue;
+            const inside = pl.el && pl !== FLOOR ? pl.el.getBoundingClientRect().bottom > p.y - 34 && r.y <= p.y : false;
+            const y = inside ? -1 : r.y >= p.y - 24 ? r.y : Infinity; // на которую опустили — она; иначе первая поверхность ниже
+            if (y < by) { by = y; best = pl; }
+          }
+          s.pos = p; s.sitUntil = performance.now() + rnd(14000, 20000);
+          begin({ kind: "fall", to: best, u: uAt(rect(best), p.x) }, performance.now());
+        },
+      };
+      stop = () => { renderer.dispose(); };
+    })();
+
+    return () => { dead = true; cancelAnimationFrame(raf); api.current = null; stop(); };
+  }, []);
+
+  // меню закрывается нажатием мимо
+  useEffect(() => {
+    if (!menu) return;
+    const off = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".petmenu,.pethit")) { setMenu(null); api.current?.resume(); } };
+    document.addEventListener("pointerdown", off);
+    return () => document.removeEventListener("pointerdown", off);
+  }, [menu]);
 
   const close = () => { setMenu(null); api.current?.resume(); };
   const act = (a: Act) => { setMenu(null); api.current?.act(a); };
@@ -203,57 +284,35 @@ export default function Pet({ rects, onAdd }: { rects: RefObject<PetRect[]>; onA
   return (
     <>
       <div ref={prop} className="petprop" aria-hidden />
-      <div
-        ref={el}
-        className="pet"
-        data-mode="idle"
-        data-dir="r"
-        style={{ visibility: "hidden" }}
-        onPointerDown={(e) => { e.stopPropagation(); if ((e.target as HTMLElement).closest(".petmenu")) return; api.current?.down(e); }}
-        onPointerMove={(e) => api.current?.move(e)}
-        onPointerUp={(e) => { if ((e.target as HTMLElement).closest(".petmenu")) return; api.current?.up(e); }}
-        onPointerCancel={(e) => api.current?.up(e)}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <button className="petbody" aria-label={T.pet.name} aria-haspopup="menu" aria-expanded={!!menu} onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
-          <svg viewBox="0 0 48 48" aria-hidden>
-            <g className="p-flip">
-              <circle className="p-tail" cx="11.5" cy="38" r="3.8" />
-              <ellipse className="p-leg p-leg1" cx="19" cy="43.6" rx="4.2" ry="3" />
-              <ellipse className="p-leg p-leg2" cx="29" cy="43.6" rx="4.2" ry="3" />
-              <g className="p-bob">
-                <ellipse className="p-fur" cx="24" cy="37" rx="10.5" ry="7.6" />
-                <ellipse className="p-arm p-arm1" cx="14.6" cy="36.6" rx="3" ry="3.8" />
-                <ellipse className="p-arm p-arm2" cx="33.4" cy="36.6" rx="3" ry="3.8" />
-                <path className="p-collar" d="M15.5 32.4q8.5 3.6 17 0" />
-                <path className="p-tag" d="M24 37.6c-2.6-1.7-2.4-4 -.9-4 .5 0 .8.3.9.6.1-.3.4-.6.9-.6 1.5 0 1.7 2.3-.9 4z" />
-                <ellipse className="p-ear p-ear1" cx="6.8" cy="24.5" rx="4.6" ry="8.2" transform="rotate(14 6.8 24.5)" />
-                <ellipse className="p-ear p-ear2" cx="41.2" cy="24.5" rx="4.6" ry="8.2" transform="rotate(-14 41.2 24.5)" />
-                <ellipse className="p-fur" cx="24" cy="20.5" rx="17.2" ry="14.2" />
-                <path className="p-tuft" d="M21 7.2q3-3.4 5 .2" />
-                <ellipse className="p-cheek" cx="12.8" cy="25.8" rx="3.4" ry="2.1" />
-                <ellipse className="p-cheek" cx="35.2" cy="25.8" rx="3.4" ry="2.1" />
-                <g className="p-open"><ellipse cx="17.6" cy="21.4" rx="1.8" ry="2.3" /><ellipse cx="30.4" cy="21.4" rx="1.8" ry="2.3" /></g>
-                <g className="p-shut"><path d="M15.3 21.8q2.3 2 4.6 0" /><path d="M28.1 21.8q2.3 2 4.6 0" /></g>
-                <path className="p-mouth" d="M21.7 24.8q1.150 1.5 2.3 0 1.150 1.5 2.3 0" />
-              </g>
-            </g>
-          </svg>
-        </button>
+      <div ref={el} className="pet3" data-mode="idle" style={{ visibility: "hidden" }}>
+        <i className="petshadow" aria-hidden />
+        <canvas ref={canvas} width={SIZE} height={SIZE} aria-hidden />
+        <button
+          className="pethit"
+          aria-label={T.pet.name}
+          aria-haspopup="menu"
+          aria-expanded={!!menu}
+          onPointerDown={(e) => { e.stopPropagation(); api.current?.down(e); }}
+          onPointerMove={(e) => api.current?.move(e)}
+          onPointerUp={(e) => api.current?.up(e)}
+          onPointerCancel={(e) => api.current?.up(e)}
+          onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => { if (e.key === "Escape") close(); }}
+        />
         {fx && (
           <span key={fx.key} className={"petfx " + fx.kind} aria-hidden onAnimationEnd={(e) => { if (e.target === e.currentTarget) setFx(null); }}>
             {fx.kind === "hearts" ? <><i>♥</i><i>♥</i><i>♥</i></> : <i>🍪</i>}
           </span>
         )}
-        {menu && (
-          <div className={"petmenu " + menu.side + (menu.below ? " below" : "")} role="menu">
-            <button role="menuitem" className="main" onClick={() => { close(); onAdd(); }}>{T.pet.add}</button>
-            <button role="menuitem" onClick={() => act("pat")}>{T.pet.pat}</button>
-            <button role="menuitem" onClick={() => act("treat")}>{T.pet.treat}</button>
-            <button role="menuitem" onClick={() => act(menu.asleep ? "wake" : "sleep")}>{menu.asleep ? T.pet.wake : T.pet.sleep}</button>
-          </div>
-        )}
       </div>
+      {menu && (
+        <div className={"petmenu" + (menu.below ? " below" : "")} role="menu" style={{ left: menu.x, top: menu.y }}>
+          <button role="menuitem" className="main" onClick={() => { close(); onAdd(); }}>{T.pet.add}</button>
+          <button role="menuitem" onClick={() => act("pat")}>{T.pet.pat}</button>
+          <button role="menuitem" onClick={() => act("treat")}>{T.pet.treat}</button>
+          <button role="menuitem" onClick={() => act(menu.asleep ? "wake" : "sleep")}>{menu.asleep ? T.pet.wake : T.pet.sleep}</button>
+        </div>
+      )}
     </>
   );
 }

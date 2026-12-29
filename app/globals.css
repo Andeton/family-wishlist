@@ -472,67 +472,21 @@ body.scroll{overflow:auto}
 [data-theme="cute"] .detail .pola,[data-theme="cute"] .detail .sticky{transform:none}
 [data-theme="cute"] .gate h1{font:800 32px/1.2 var(--f-hand);color:#e2789c}
 
-/* ---- Питомец доски ---- */
-.pet{position:absolute;left:0;top:0;width:58px;height:58px;z-index:1000;touch-action:none;will-change:transform;-webkit-tap-highlight-color:transparent}
-.petbody{display:block;width:100%;height:100%;cursor:grab;border-radius:50%}
-.pet[data-mode="held"] .petbody{cursor:grabbing}
-.pet svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 3px 2px rgba(160,110,100,.28))}
-.pet[data-dir="l"] .p-flip{transform:scaleX(-1)}
-.p-flip,.p-bob,.p-leg,.p-arm,.p-tail{transform-box:view-box;transform-origin:24px 30px}
-.p-fur,.p-ear,.p-leg,.p-arm,.p-tail{fill:#fff;stroke:#cfae93;stroke-width:1.5}
-.p-tuft{fill:none;stroke:#cfae93;stroke-width:1.4;stroke-linecap:round}
-.p-collar{fill:none;stroke:#f39ab8;stroke-width:2.2;stroke-linecap:round}
-.p-tag{fill:#f39ab8}
-.p-open ellipse{fill:#5a4037}
-.p-ear1{animation:p-ear 3.4s ease-in-out infinite}
-.p-ear2{animation:p-ear 3.4s ease-in-out infinite reverse}
-@keyframes p-ear{50%{translate:0 .8px}}
-.p-cheek{fill:#fbc3d3}
-.p-open circle{fill:#5a4037}
-.p-shut path,.p-mouth{fill:none;stroke:#5a4037;stroke-width:1.3;stroke-linecap:round}
-.p-shut{display:none}
-.p-open{transform-box:fill-box;transform-origin:center;animation:p-blink 4.6s infinite}
-.p-tail{animation:p-wag 1.8s ease-in-out infinite}
-.p-bob{animation:p-breathe 3s ease-in-out infinite}
-.pet[data-mode="walk"] .p-bob{animation:p-step .36s ease-in-out infinite}
-.pet[data-mode="walk"] .p-leg1{animation:p-leg .36s ease-in-out infinite}
-.pet[data-mode="walk"] .p-leg2{animation:p-leg .36s ease-in-out infinite reverse}
-.pet[data-mode="jump"] .p-leg{transform:translateY(-3px)}
-.pet[data-mode="jump"] .p-arm{transform:translateY(-4px)}
-.pet[data-mode="jump"] .p-ear,.pet[data-mode="held"] .p-ear{translate:0 -3px}
-.pet[data-mode="up"] .p-arm1,.pet[data-mode="down"] .p-arm1,.pet[data-mode="up"] .p-leg1,.pet[data-mode="down"] .p-leg1{animation:p-climb .5s ease-in-out infinite}
-.pet[data-mode="up"] .p-arm2,.pet[data-mode="down"] .p-arm2,.pet[data-mode="up"] .p-leg2,.pet[data-mode="down"] .p-leg2{animation:p-climb .5s ease-in-out infinite reverse}
-.pet[data-mode="up"] .p-flip,.pet[data-mode="down"] .p-flip{animation:p-sway 1s ease-in-out infinite}
-.pet[data-mode="held"] .p-leg{animation:p-dangle .5s ease-in-out infinite}
-.pet[data-mode="held"] .p-arm{transform:translateY(-7px)}
-.pet[data-mode="happy"] .p-flip{animation:p-hop .5s ease-in-out infinite}
-.pet[data-mode="happy"] .p-arm,.pet[data-mode="eat"] .p-arm2{transform:translateY(-6px)}
-.pet[data-mode="happy"] .p-open,.pet[data-mode="sleep"] .p-open{display:none}
-.pet[data-mode="happy"] .p-shut,.pet[data-mode="sleep"] .p-shut{display:block}
-.pet[data-mode="happy"] .p-shut{transform:scaleY(-1);transform-box:fill-box;transform-origin:center}
-.pet[data-mode="eat"] .p-mouth{animation:p-munch .3s steps(2) infinite}
-.pet[data-mode="sleep"] .p-bob{animation:p-breathe 4s ease-in-out infinite;transform-origin:24px 44px}
-.pet[data-mode="sleep"] .p-flip{transform:translateY(4px) scale(1.04,.92)}
-.pet[data-mode="sleep"][data-dir="l"] .p-flip{transform:translateY(4px) scale(-1.04,.92)}
-.pet[data-mode="sleep"]::after{content:"z z";position:absolute;right:-8px;top:-10px;font:800 11px var(--f-ui);color:#86bfd9;letter-spacing:2px;animation:p-zzz 2.4s ease-in-out infinite}
-@keyframes p-blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
-@keyframes p-wag{50%{transform:rotate(-9deg)}}
-@keyframes p-breathe{50%{transform:translateY(.7px) scale(1.012,.985)}}
-@keyframes p-step{50%{transform:translateY(-1.8px) rotate(2.5deg)}}
-@keyframes p-leg{0%,100%{transform:translate(-2.5px,0)}50%{transform:translate(2.5px,-2px)}}
-@keyframes p-climb{0%,100%{transform:translateY(-3px)}50%{transform:translateY(3px)}}
-@keyframes p-sway{50%{transform:rotate(4deg)}}
-@keyframes p-dangle{50%{transform:translateY(2px) rotate(7deg)}}
-@keyframes p-hop{50%{transform:translateY(-8px)}}
-@keyframes p-munch{50%{transform:translateY(1.5px)}}
+/* ---- Питомец: трёхмерный, живёт поверх всего окна ---- */
+.pet3{position:fixed;left:0;top:0;width:150px;height:150px;z-index:46;pointer-events:none;will-change:transform}
+.pet3 canvas{display:block;width:150px;height:150px}
+.pethit{position:absolute;left:44px;top:38px;width:62px;height:72px;border-radius:50%;pointer-events:auto;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
+.pet3[data-mode="held"] .pethit{cursor:grabbing}
+.petshadow{position:absolute;left:47px;top:101px;width:56px;height:12px;border-radius:50%;background:radial-gradient(closest-side,rgba(150,95,95,.3),transparent);opacity:0;transition:opacity .2s}
+.pet3[data-ground="1"] .petshadow{opacity:1}
+.pet3[data-mode="sleep"]::after{content:"z z";position:absolute;left:98px;top:30px;font:800 12px var(--f-ui);color:#86bfd9;letter-spacing:2px;animation:p-zzz 2.4s ease-in-out infinite}
 @keyframes p-zzz{0%{opacity:0;transform:translateY(4px)}40%{opacity:1}100%{opacity:0;transform:translate(6px,-10px)}}
-.petshelf{position:absolute;height:10px;border-radius:99px;background:#fff;border:2px solid var(--tan,var(--line));box-shadow:0 8px 14px -8px rgba(205,140,160,.6)}
-.petprop{position:absolute;width:0;pointer-events:none;z-index:999;opacity:0;transition:opacity .25s}
+.petprop{position:fixed;width:0;pointer-events:none;z-index:45;opacity:0;transition:opacity .25s}
 .petprop[data-on="1"]{opacity:1}
 .petprop.rope{border-left:3px dotted #cfae93;margin-left:-1.5px}
-.petprop.ladder{width:22px;margin-left:-11px;border-left:3px solid #dcc3ae;border-right:3px solid #dcc3ae;border-radius:3px;
-  background:repeating-linear-gradient(180deg,transparent 0 8px,#dcc3ae 8px 11px)}
-.petfx{position:absolute;left:50%;top:-6px;pointer-events:none;animation:p-fx 1.5s ease-out forwards}
+.petprop.ladder{width:26px;margin-left:-13px;border-left:3px solid #dcc3ae;border-right:3px solid #dcc3ae;border-radius:3px;
+  background:repeating-linear-gradient(180deg,transparent 0 9px,#dcc3ae 9px 12px)}
+.petfx{position:absolute;left:50%;top:34px;pointer-events:none;animation:p-fx 1.5s ease-out forwards}
 .petfx i{position:absolute;font:400 16px/1 system-ui,sans-serif;font-style:normal;color:#f08fb0;left:-8px;animation:p-float 1.3s ease-out forwards}
 .petfx i:nth-child(2){left:-26px;animation-delay:.15s;font-size:12px}
 .petfx i:nth-child(3){left:10px;animation-delay:.3s;font-size:13px}
@@ -540,14 +494,11 @@ body.scroll{overflow:auto}
 @keyframes p-fx{to{opacity:1}}
 @keyframes p-float{0%{opacity:0;transform:translateY(0) scale(.6)}25%{opacity:1}100%{opacity:0;transform:translateY(-34px) scale(1.2)}}
 @keyframes p-cookie{0%{opacity:0;transform:translate(16px,-26px)}20%{opacity:1}70%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:scale(.2)}}
-.petmenu{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:4px;padding:8px;min-width:206px;
+.petmenu{position:fixed;z-index:47;transform:translate(-50%,calc(-100% - 78px));display:flex;flex-direction:column;gap:4px;padding:8px;min-width:206px;
   background:var(--panel);border:2px solid var(--tan,var(--line));border-radius:20px;box-shadow:0 14px 30px -12px rgba(150,100,95,.55);animation:p-pop .16s ease-out}
-.petmenu.l{left:-6px;transform:none}
-.petmenu.r{left:auto;right:-6px;transform:none}
-.petmenu.below{bottom:auto;top:calc(100% + 10px)}
+.petmenu.below{transform:translate(-50%,14px)}
 .petmenu button{padding:9px 12px;border-radius:13px;font:600 14.5px/1.2 var(--f-ui);color:var(--ink);white-space:nowrap}
 .petmenu button:hover{background:var(--panel-2)}
 .petmenu button.main{background:var(--rose,var(--lamp));font-weight:700}
-@keyframes p-pop{from{opacity:0;scale:.9}}
-@media (max-width:700px){.pet{width:48px;height:48px}}
-@media (prefers-reduced-motion:reduce){.pet *,.pet::after,[data-theme="cute"] .app::before{animation:none!important}}
+@keyframes p-pop{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.pet3::after,[data-theme="cute"] .app::before{animation:none!important}}
