@@ -1,6 +1,6 @@
 "use client";
 
-import { type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { hash } from "@/lib/format";
 import type { ActionResult, Layout, Place, Wish } from "@/lib/types";
 import * as act from "./actions";
@@ -128,6 +128,54 @@ export default function Board({ wishes, color, card, onOpen, run, pet }: {
     if (p) run(() => act.placeWish(d.id, layout, p.x, p.y, p.w));
   };
 
+  // Размер двумя пальцами: щипок по карточке меняет её ширину вокруг центра. Работает и без режима
+  // «Расставить»; слушатели не пассивные, иначе страница начала бы прокручиваться или приближаться.
+  const live = useRef({ W, layout, minW, maxW, boxes, heights, run });
+  useLayoutEffect(() => { live.current = { W, layout, minW, maxW, boxes, heights, run }; });
+  useEffect(() => {
+    const el = cork.current;
+    if (!el) return;
+    let pinch: { id: string; d0: number; box: Box; h: number; place: Place | null } | null = null;
+    const dist = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    const start = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      const a = (e.touches[0].target as Element).closest?.(".pin"), b = (e.touches[1].target as Element).closest?.(".pin");
+      const id = a && a === b ? (a as HTMLElement).dataset.id : undefined;
+      const box = id ? live.current.boxes.get(id) : undefined;
+      if (!id || !box) return;
+      e.preventDefault();
+      drag.current = null; // первый палец мог начать перетаскивание
+      pinch = { id, d0: Math.max(10, dist(e)), box, h: live.current.heights[id] ?? box.w * 1.25, place: null };
+      setActive(id);
+    };
+    const moveT = (e: TouchEvent) => {
+      if (!pinch || e.touches.length < 2) return;
+      e.preventDefault();
+      const { W: bw, layout: lay, minW: lo, maxW: hi } = live.current;
+      if (!bw) return;
+      const w = Math.min(hi, Math.max(lo, (pinch.box.w * dist(e)) / pinch.d0 / bw)), k = (w * bw) / pinch.box.w;
+      const x = (pinch.box.x + pinch.box.w / 2) / bw - w / 2, y = (pinch.box.y + (pinch.h * (1 - k)) / 2) / bw;
+      const place = { x: Math.min(1 - w, Math.max(0, x)), y: Math.min(40, Math.max(0, y)), w, t: Date.now() / 1000 };
+      pinch.place = place;
+      const key = lay + pinch.id;
+      setLocal((l) => ({ ...l, [key]: place }));
+    };
+    const end = (e: TouchEvent) => {
+      if (!pinch || e.touches.length >= 2) return;
+      const { id, place } = pinch, lay = live.current.layout;
+      pinch = null;
+      setActive(null);
+      skipClick.current = true;
+      setTimeout(() => { skipClick.current = false; }, 350); // отпускание второго пальца не должно открыть карточку
+      if (place) live.current.run(() => act.placeWish(id, lay, place.x, place.y, place.w));
+    };
+    el.addEventListener("touchstart", start, { passive: false });
+    el.addEventListener("touchmove", moveT, { passive: false });
+    el.addEventListener("touchend", end);
+    el.addEventListener("touchcancel", end);
+    return () => { el.removeEventListener("touchstart", start); el.removeEventListener("touchmove", moveT); el.removeEventListener("touchend", end); el.removeEventListener("touchcancel", end); };
+  }, []);
+
   // после сброса сервер присылает пустую раскладку: локальные правки больше не нужны
   const reset = () => { setLocal({}); run(() => act.resetBoard(layout)); };
   const anyPlaced = wishes.some((w) => placeOf(w));
@@ -143,6 +191,7 @@ export default function Board({ wishes, color, card, onOpen, run, pet }: {
               <button
                 key={w.id}
                 ref={(el) => { if (el) pins.current.set(w.id, el); else pins.current.delete(w.id); }}
+                data-id={w.id}
                 className={"pin" + (active === w.id ? " drag" : "")}
                 style={{ "--c": color(w), "--r": ((hash(w.id) % 50) / 10 - 2.5).toFixed(1) + "deg", left: b?.x ?? 0, top: b?.y ?? 0, width: b?.w ?? 200, zIndex: z || undefined, visibility: b ? undefined : "hidden" } as CSSProperties}
                 onClick={() => { if (!skipClick.current) onOpen(w.id); }}
