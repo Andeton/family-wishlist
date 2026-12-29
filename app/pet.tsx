@@ -38,11 +38,10 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
 
   useEffect(() => {
     const node = el.current!, cv = canvas.current!;
-    const still = matchMedia("(prefers-reduced-motion:reduce)").matches;
     let dead = false, raf = 0, stop = () => {};
 
     const FLOOR: Plat = { el: null, box: null };
-    const floorY = () => { const t = document.querySelector<HTMLElement>(".mtabs"); return t && t.offsetParent ? t.getBoundingClientRect().top : innerHeight; };
+    const floorY = () => { const r = document.querySelector(".mtabs")?.getBoundingClientRect(); return r && r.height > 0 ? r.top : innerHeight; }; // нижняя панель на телефоне: ходим по её верхнему краю
     const rect = (p: Plat): R => {
       if (!p.el) return { x: 6, y: floorY(), w: innerWidth - 12 };
       const r = p.el.getBoundingClientRect();
@@ -108,7 +107,6 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
       return [{ kind: "walk", u }, { kind: "idle", ms: rnd(900, 2600) }];
     };
     const decide = (r: R, now: number): Step[] => {
-      if (still) return [{ kind: "sit", ms: 5000 }];
       if (s.sitUntil > now) return [{ kind: "sit", ms: s.sitUntil - now }];
       const k = Math.random();
       if (k < 0.28) return stroll(r);
