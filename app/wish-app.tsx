@@ -1,6 +1,6 @@
 "use client";
 
-import { type CSSProperties, type ReactNode, useEffect, useState, useTransition } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import { ui } from "@/lib/i18n";
 import { fmtDate, fmtShort, money, relDays } from "@/lib/format";
 import { type ActionResult, type GuestLink, type Member, THEME_BAR, THEMES, type Theme, type Wish } from "@/lib/types";
@@ -13,6 +13,13 @@ import { LangContext, useT } from "./lang";
 type View = "board" | "cloud" | "list";
 type Sort = "due" | "added" | "price";
 type Who = { name: string; color: string };
+
+/** Какой питомец в теме «Кьюткор»: рисованный или трёхмерный. Выбор хранится на устройстве: 3D тянет не каждый телефон. */
+type PetKind = "flat" | "3d";
+const petSubs = new Set<() => void>();
+const readPetKind = (): PetKind => { try { return localStorage.getItem("petKind") === "3d" ? "3d" : "flat"; } catch { return "flat"; } };
+const setPetKind = (k: PetKind) => { try { localStorage.setItem("petKind", k); } catch { /* закрытое хранилище: выбор до перезагрузки не сохранится */ } petSubs.forEach((f) => f()); };
+const subPetKind = (f: () => void) => { petSubs.add(f); return () => { petSubs.delete(f); }; };
 
 /** Образец каждой темы в выборе оформления: фон и акцент. */
 const SWATCH: Record<Theme, [string, string]> = { cork: ["#b98a5a", "#f2b861"], cutout: ["#efe8d9", "#c2311d"], galaxy: ["#060914", "#9db8ff"], aurora: ["#16304a", "#7ee0c3"], arcade: ["#0a0613", "#ffd23f"], cute: ["#fbe2ec", "#e2789c"] };
@@ -31,6 +38,7 @@ export default function WishApp({ me, members, wishes, links, today }: { me: Mem
   const [pending, start] = useTransition();
   const lang = me.lang, T = ui(lang);
   const [theme, setThemeState] = useState<Theme>(me.theme);
+  const petKind = useSyncExternalStore(subPetKind, readPetKind, () => "flat" as PetKind);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     // полоса браузера и шапка окна Telegram — в цвет темы, иначе над светлой темой остаётся тёмная полоса
@@ -156,6 +164,7 @@ export default function WishApp({ me, members, wishes, links, today }: { me: Mem
             color={(w) => owner(w).color}
             onOpen={setSel}
             run={run}
+            pet={theme === "cute" && petKind === "flat" ? () => setModal("add") : undefined}
             card={(w) => (
               <>
                 <i className={w.kind === "experience" && w.image ? "washi" : "head"} />
@@ -201,9 +210,9 @@ export default function WishApp({ me, members, wishes, links, today }: { me: Mem
         <button onClick={() => setModal("family")}>{T.family}</button>
       </nav>
 
-      {theme === "cute" && <Pet onAdd={() => setModal("add")} />}
+      {theme === "cute" && petKind === "3d" && <Pet onAdd={() => setModal("add")} />}
       {modal === "add" && <AddModal close={() => setModal(null)} />}
-      {modal === "family" && <FamilyModal me={me} members={members} links={links} theme={theme} pickTheme={pickTheme} counts={(id) => active.filter((w) => (id ? w.ownerId === id : !w.ownerId)).length} run={run} close={() => setModal(null)} />}
+      {modal === "family" && <FamilyModal me={me} members={members} links={links} theme={theme} pickTheme={pickTheme} petKind={petKind} counts={(id) => active.filter((w) => (id ? w.ownerId === id : !w.ownerId)).length} run={run} close={() => setModal(null)} />}
       {error && <div className="toast" role="alert">{error}</div>}
     </div>
     </LangContext>
@@ -372,7 +381,8 @@ function AddModal({ close }: { close: () => void }) {
   );
 }
 
-function FamilyModal({ me, members, links, theme, pickTheme, counts, run, close }: {
+function FamilyModal({ me, members, links, theme, pickTheme, petKind, counts, run, close }: {
+  petKind: PetKind;
   me: Member; members: Member[]; links: GuestLink[]; theme: Theme; pickTheme: (t: Theme) => void; counts: (id: string | null) => number;
   run: (fn: () => Promise<ActionResult>) => void; close: () => void;
 }) {
@@ -428,6 +438,16 @@ function FamilyModal({ me, members, links, theme, pickTheme, counts, run, close 
           </button>
         ))}
       </div>
+      {theme === "cute" && (
+        <>
+          <p className="cap" id="pkCap">{T.pet.kind}</p>
+          <div className="themes petkind" role="radiogroup" aria-labelledby="pkCap">
+            {(["flat", "3d"] as const).map((k) => (
+              <button key={k} type="button" role="radio" aria-checked={petKind === k} onClick={() => setPetKind(k)}><span>{k === "flat" ? T.pet.flat : T.pet.d3}</span></button>
+            ))}
+          </div>
+        </>
+      )}
       <p className="cap">{T.langNote}</p>
       <div className="btns"><form action={act.logout} style={{ flex: 1, display: "flex" }}><button className="btn" style={{ flex: 1 }}>{T.logout}</button></form><button className="btn" onClick={close}>{T.close}</button></div>
     </Modal>

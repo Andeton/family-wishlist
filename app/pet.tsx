@@ -80,7 +80,7 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
       const p = prop.current;
       if (!p) return;
       if (!via || !a || !b) { p.dataset.on = ""; return; }
-      p.className = "petprop " + via;
+      p.className = "pet3prop " + via;
       p.style.left = (via === "rope" ? b.x : (a.x + b.x) / 2) + "px";
       p.style.top = Math.min(a.y, b.y) - 8 + "px";
       p.style.height = Math.abs(b.y - a.y) + 8 + "px";
@@ -273,7 +273,7 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
   // меню закрывается нажатием мимо
   useEffect(() => {
     if (!menu) return;
-    const off = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".petmenu,.pethit")) { setMenu(null); api.current?.resume(); } };
+    const off = (e: PointerEvent) => { if (!(e.target as HTMLElement).closest(".pet3menu,.pethit")) { setMenu(null); api.current?.resume(); } };
     document.addEventListener("pointerdown", off);
     return () => document.removeEventListener("pointerdown", off);
   }, [menu]);
@@ -283,7 +283,7 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
 
   return (
     <>
-      <div ref={prop} className="petprop" aria-hidden />
+      <div ref={prop} className="pet3prop" aria-hidden />
       <div ref={el} className="pet3" data-mode="idle" style={{ visibility: "hidden" }}>
         <i className="petshadow" aria-hidden />
         <canvas ref={canvas} width={SIZE} height={SIZE} aria-hidden />
@@ -300,13 +300,13 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
           onKeyDown={(e) => { if (e.key === "Escape") close(); }}
         />
         {fx && (
-          <span key={fx.key} className={"petfx " + fx.kind} aria-hidden onAnimationEnd={(e) => { if (e.target === e.currentTarget) setFx(null); }}>
+          <span key={fx.key} className={"pet3fx " + fx.kind} aria-hidden onAnimationEnd={(e) => { if (e.target === e.currentTarget) setFx(null); }}>
             {fx.kind === "hearts" ? <><i>♥</i><i>♥</i><i>♥</i></> : <i>🍪</i>}
           </span>
         )}
       </div>
       {menu && (
-        <div className={"petmenu" + (menu.below ? " below" : "")} role="menu" style={{ left: menu.x, top: menu.y }}>
+        <div className={"pet3menu" + (menu.below ? " below" : "")} role="menu" style={{ left: menu.x, top: menu.y }}>
           <button role="menuitem" className="main" onClick={() => { close(); onAdd(); }}>{T.pet.add}</button>
           <button role="menuitem" onClick={() => act("pat")}>{T.pet.pat}</button>
           <button role="menuitem" onClick={() => act("treat")}>{T.pet.treat}</button>
