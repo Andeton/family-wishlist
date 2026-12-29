@@ -87,7 +87,7 @@ prototype/              исходный статический прототип
 ## Развёртывание
 
 - **Supabase**: проект `family-wishlist` (регион us-east-1), обе миграции применены. Новые миграции кладите в `supabase/migrations` и применяйте к проекту.
-- **Vercel**: ещё не развёрнуто. Понадобятся переменные `DATABASE_URL` (строка Transaction pooler из Supabase: Connect → Transaction pooler), `SESSION_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `APP_URL`. После развёртывания — `npm run bot:setup`.
+- **Vercel**: ещё не развёрнуто. Понадобятся переменные `DATABASE_URL` (Transaction pooler `aws-2-us-east-1.pooler.supabase.com:6543`, роль `wishlist_app`), `SESSION_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `APP_URL`. После развёртывания — `npm run bot:setup`.
 
 ## Фотографии
 
