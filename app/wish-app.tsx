@@ -44,11 +44,13 @@ export default function WishApp({ me, members, wishes, links, today }: { me: Mem
     // полоса браузера и шапка окна Telegram — в цвет темы, иначе над светлой темой остаётся тёмная полоса
     const css = getComputedStyle(document.documentElement);
     const panel = css.getPropertyValue("--panel").trim(), bg = css.getPropertyValue("--bg").trim();
-    type Tg = { setHeaderColor?: (c: string) => void; setBackgroundColor?: (c: string) => void; setBottomBarColor?: (c: string) => void; expand?: () => void };
+    type Tg = { setHeaderColor?: (c: string) => void; setBackgroundColor?: (c: string) => void; setBottomBarColor?: (c: string) => void; expand?: () => void; disableVerticalSwipes?: () => void };
     const w = window as Window & { Telegram?: { WebApp?: Tg }; TelegramWebviewProxy?: unknown };
     const paint = () => {
       const tg = w.Telegram?.WebApp;
       try { tg?.setHeaderColor?.(panel); tg?.setBackgroundColor?.(bg); tg?.setBottomBarColor?.(panel); } catch { /* старый клиент Telegram не знает этих методов */ }
+      // иначе движение пальцем вниз (перетаскивание карточки, питомца) сворачивает окно приложения
+      try { tg?.expand?.(); tg?.disableVerticalSwipes?.(); } catch { /* Telegram старше 7.7: жеста отключить нельзя */ }
     };
     if (w.Telegram?.WebApp) return paint();
     // вошедшему по сохранённой сессии скрипт Telegram ещё не загружен; вне Telegram он не нужен
