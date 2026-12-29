@@ -1,0 +1,32 @@
+{
+  "name": "family-wishlist",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "test": "vitest run",
+    "typecheck": "next typegen && tsc --noEmit",
+    "db:reset": "node --env-file-if-exists=.env.local scripts/db-reset.mjs",
+    "db:seed": "node --env-file-if-exists=.env.local scripts/seed.mjs"
+  },
+  "dependencies": {
+    "grammy": "^1.48.1",
+    "jose": "^6.3.1",
+    "next": "16.5.3",
+    "postgres": "^4.4.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.3",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  }
+}

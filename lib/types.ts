@@ -1,0 +1,61 @@
+export type Member = {
+  id: string;
+  name: string;
+  role: "admin" | "adult" | "child";
+  color: string;
+  birthday: string | null;
+};
+
+export type WishKind = "thing" | "experience" | "goal";
+
+export type Wish = {
+  id: string;
+  ownerId: string | null; // null: общее желание семьи
+  kind: WishKind;
+  title: string;
+  description: string | null;
+  url: string | null;
+  site: string | null;
+  image: string | null;
+  price: number | null;
+  priority: number;
+  due: string | null; // ГГГГ-ММ-ДД
+  added: string;
+  done: boolean;
+  goal: { current: number; target: number; unit: string } | null;
+  isMine: boolean;
+  /** Сюрприз для зрителя: поля ниже скрыты базой и приходят как null. */
+  secret: boolean;
+  reserved: boolean | null;
+  reservedBy: string | null;
+  reservedGuest: string | null;
+  pool: number | null;
+  contributions: { memberId: string; amount: number }[] | null;
+  comments: { id: string; authorId: string; body: string }[] | null;
+  cheers: number;
+  iCheer: boolean;
+};
+
+export type GuestLink = {
+  id: string;
+  hidePrices: boolean;
+  allowReserve: boolean;
+  expires: string | null;
+  created: string;
+};
+
+export type GuestWish = {
+  id: string;
+  kind: WishKind;
+  title: string;
+  description: string | null;
+  url: string | null;
+  site: string | null;
+  image: string | null;
+  price: number | null;
+  due: string | null;
+  reserved: boolean;
+  reservedHere: boolean;
+};
+
+export type ActionResult = { ok: true } | { ok: false; error: string };
