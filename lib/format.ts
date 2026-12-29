@@ -1,6 +1,8 @@
 const MON = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
 
-export const money = (n: number) => Math.round(n).toLocaleString("ru-RU").replace(/\u00a0|\u202f/g, " ") + " ₽";
+// Цены в долларах: центы показываем, только когда они есть.
+export const money = (n: number) =>
+  "$" + n.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 
 export function fmtDate(d: string | null) {
   if (!d) return "без даты";

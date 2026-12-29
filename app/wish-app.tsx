@@ -268,8 +268,8 @@ function Detail({ w, me, owner, byId, today, pending, run, close }: {
               <div className="meter" style={{ "--w": Math.min(100, ((w.pool ?? 0) / w.price) * 100) + "%" } as CSSProperties}><i /></div>
               <span className="small">{w.contributions?.length ? w.contributions.map((c) => `${name(c.memberId)} ${money(c.amount)}`).join(" · ") : "Пока никто не скинулся"}</span>
               <div className="btns">
-                <button className="btn" disabled={pending} onClick={() => run(() => act.contribute(w.id, 1000))}>Добавить 1 000 ₽</button>
-                <button className="btn" disabled={pending} onClick={() => run(() => act.contribute(w.id, 5000))}>Добавить 5 000 ₽</button>
+                <button className="btn" disabled={pending} onClick={() => run(() => act.contribute(w.id, 20))}>Добавить $20</button>
+                <button className="btn" disabled={pending} onClick={() => run(() => act.contribute(w.id, 100))}>Добавить $100</button>
               </div>
             </div>
           )}
@@ -328,7 +328,7 @@ function AddModal({ close }: { close: () => void }) {
           {kind === "goal" ? (
             <label>Сколько шагов<input className="field" type="number" name="target" min={1} max={365} defaultValue={10} /></label>
           ) : (
-            <label>Цена, ₽<input className="field" name="price" inputMode="decimal" maxLength={12} /></label>
+            <label>Цена, $<input className="field" name="price" inputMode="decimal" maxLength={12} /></label>
           )}
         </div>
         {kind === "goal" && <label>Что считаем<input className="field" name="unit" maxLength={30} placeholder="занятий, тренировок, уроков" /></label>}
