@@ -73,7 +73,7 @@ export default function Cloud({ nodes, sel, onSelect }: { nodes: CloudNode[]; se
       const u = Math.random() * 2 - 1, a = Math.random() * 6.283, r = Math.sqrt(1 - u * u), k = 0.3 + Math.random() * 1.2;
       return { p: [Math.cos(a) * r * k, u * k, Math.sin(a) * r * k] as Vec, s: 0.6 + Math.random() * 1.3, c: i % 3 ? DUST : LAMP };
     });
-    // В теме с сакурой облако — крона дерева: ветки, цветы, а при вращении осыпаются лепестки.
+    // В теме с сакурой облако — цветущая крона: при вращении с неё осыпаются лепестки.
     const TREE = document.documentElement.dataset.theme === "cute";
     const sprite = (size: number, draw: (c: CanvasRenderingContext2D, r: number) => void) => {
       const c = document.createElement("canvas"); c.width = c.height = size * 2;
@@ -92,11 +92,6 @@ export default function Cloud({ nodes, sel, onSelect }: { nodes: CloudNode[]; se
     const few = innerWidth < 700;
     const puffs = TREE ? Array.from({ length: few ? 26 : 38 }, () => ({ p: onSphere(0.3 + Math.random() * 0.74), s: 0.46 + Math.random() * 0.26 })) : [];
     const blooms = TREE ? Array.from({ length: few ? 230 : 380 }, (_, i) => ({ p: onSphere(i % 4 ? 0.84 + Math.random() * 0.34 : 0.4 + Math.random() * 0.45), s: 8 + Math.random() * 10, a: Math.random() * 6.283, f: i % flowers.length })) : [];
-    // ветки расходятся из низа кроны к её краю и вращаются вместе с ней
-    const boughs = TREE ? Array.from({ length: 11 }, (_, i) => {
-      const end = onSphere(0.95), a = i * 2.399963, mid: Vec = [end[0] * 0.45 + Math.cos(a) * 0.16, end[1] * 0.35 + 0.22, end[2] * 0.45 + Math.sin(a) * 0.16];
-      return Array.from({ length: 9 }, (_, j) => { const t = j / 8, q = 1 - t; return [2 * q * t * mid[0] + t * t * end[0], q * q * 0.55 + 2 * q * t * mid[1] + t * t * end[1], 2 * q * t * mid[2] + t * t * end[2]] as Vec; });
-    }) : [];
     type Fall = { x: number; y: number; dx: number; dy: number; a: number; da: number; ph: number; s: number; f: number };
     const fall: Fall[] = [];
     let shed = 0;
@@ -136,21 +131,10 @@ export default function Cloud({ nodes, sel, onSelect }: { nodes: CloudNode[]; se
       cx.setTransform(dpr, 0, 0, dpr, 0, 0);
       cx.clearRect(0, 0, cw, ch);
       if (TREE && puff) {
-        // ствол: стоит на месте, крона вращается над ним
-        const base = ch + 20, topY = Y + R * 0.42, tw = R * 0.17;
-        const tg = cx.createLinearGradient(X - tw, 0, X + tw, 0); tg.addColorStop(0, "#b98572"); tg.addColorStop(0.45, "#d6a48f"); tg.addColorStop(1, "#b07a68");
-        cx.globalAlpha = 1; cx.fillStyle = tg; cx.beginPath();
-        cx.moveTo(X - tw * 1.5, base); cx.bezierCurveTo(X - tw * 0.7, base - (base - topY) * 0.45, X - tw * 0.75, topY + R * 0.2, X - tw * 0.3, topY);
-        cx.lineTo(X + tw * 0.35, topY); cx.bezierCurveTo(X + tw * 0.7, topY + R * 0.2, X + tw * 0.6, base - (base - topY) * 0.5, X + tw * 1.6, base); cx.fill();
-        // опавшие лепестки у корней
+        // опавшие лепестки внизу
         const gg = cx.createRadialGradient(X, ch, 0, X, ch, R * 1.1); gg.addColorStop(0, "rgba(249,189,212,.75)"); gg.addColorStop(1, "rgba(249,189,212,0)");
         cx.save(); cx.translate(0, ch); cx.scale(1, 0.16); cx.translate(0, -ch); cx.fillStyle = gg; cx.beginPath(); cx.arc(X, ch, R * 1.1, 0, 7); cx.fill(); cx.restore();
         for (const d of puffs) { const v = ap(rot, d.p), s = D / (D - v[2]), q = d.s * R * s; cx.globalAlpha = 0.62 + 0.22 * v[2]; cx.drawImage(puff, X + v[0] * R * s - q, Y + v[1] * R * s - q, q * 2, q * 2); }
-        cx.lineCap = "round"; cx.lineJoin = "round"; cx.strokeStyle = "#c08c79";
-        for (const b of boughs) {
-          const pts = b.map((p) => { const v = ap(rot, p), s = D / (D - v[2]); return [X + v[0] * R * s, Y + v[1] * R * s, v[2]]; });
-          for (let j = 1; j < pts.length; j++) { cx.globalAlpha = 0.5 + 0.2 * pts[j][2]; cx.lineWidth = Math.max(1.2, R * 0.05 * (1 - j / pts.length)); cx.beginPath(); cx.moveTo(pts[j - 1][0], pts[j - 1][1]); cx.lineTo(pts[j][0], pts[j][1]); cx.stroke(); }
-        }
         // чем быстрее крутят крону, тем гуще летят лепестки
         const speed = Math.abs(vx) + Math.abs(vy);
         shed += still ? 0 : 0.03 + Math.max(0, speed - 0.004) * 16;
