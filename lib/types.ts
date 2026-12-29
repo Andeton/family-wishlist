@@ -1,7 +1,7 @@
-export const THEMES = ["cork", "cutout", "galaxy", "aurora", "arcade"] as const;
+export const THEMES = ["cork", "cutout", "galaxy", "aurora", "arcade", "cute"] as const;
 export type Theme = (typeof THEMES)[number];
 /** Цвет панели каждой темы: им красится полоса браузера над страницей. Совпадает с --panel в globals.css. */
-export const THEME_BAR: Record<Theme, string> = { cork: "#1d1915", cutout: "#f5f0e4", galaxy: "#0c1122", aurora: "#111a2f", arcade: "#140b25" };
+export const THEME_BAR: Record<Theme, string> = { cork: "#1d1915", cutout: "#f5f0e4", galaxy: "#0c1122", aurora: "#111a2f", arcade: "#140b25", cute: "#fff4f8" };
 export const asTheme = (v: unknown): Theme => (THEMES as readonly unknown[]).includes(v) ? (v as Theme) : "cork";
 
 export type Member = {
