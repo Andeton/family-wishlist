@@ -189,6 +189,8 @@ select,.field{font:inherit;color:var(--ink);background:var(--bg);border:1px soli
   .shade{align-items:end;padding:0}
   .modal{width:100%;max-height:88%;border-radius:20px 20px 0 0;padding:18px 16px 24px}
 }
+/* iPhone приближает страницу, если шрифт в поле мельче 16px, и окно уезжает вбок */
+@media (pointer:coarse){input,select,textarea,.field{font-size:16px!important}}
 @media (prefers-reduced-motion:reduce){.pin,.av{transition:none}}
 
 /* ---- дополнения приложения ---- */
@@ -524,6 +526,7 @@ body.scroll{overflow:auto}
 @keyframes p-hop{50%{transform:translateY(-8px)}}
 @keyframes p-munch{50%{transform:translateY(1.5px)}}
 @keyframes p-zzz{0%{opacity:0;transform:translateY(4px)}40%{opacity:1}100%{opacity:0;transform:translate(6px,-10px)}}
+.petshelf{position:absolute;height:10px;border-radius:99px;background:#fff;border:2px solid var(--tan,var(--line));box-shadow:0 8px 14px -8px rgba(205,140,160,.6)}
 .petprop{position:absolute;width:0;pointer-events:none;z-index:999;opacity:0;transition:opacity .25s}
 .petprop[data-on="1"]{opacity:1}
 .petprop.rope{border-left:3px dotted #cfae93;margin-left:-1.5px}

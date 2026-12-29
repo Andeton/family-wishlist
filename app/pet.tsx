@@ -89,6 +89,7 @@ export default function Pet({ rects, onAdd }: { rects: RefObject<PetRect[]>; onA
         const c = at(r, s.u);
         const near = seen().filter((o) => o.id !== r.id).map((o) => ({ o, d: Math.hypot(o.x + o.w / 2 - c.x, o.y - c.y) })).sort((p, q) => p.d - q.d).slice(0, 4);
         if (near.length) return travel(r, near[Math.floor(Math.random() * near.length)].o);
+        return [{ kind: "walk", u: Math.random() }, { kind: "idle", ms: rnd(900, 2600) }]; // идти некуда: гуляем по своей
       }
       if (k < 0.92) return [{ kind: "sleep", ms: rnd(6000, 11000) }];
       return [{ kind: "idle", ms: rnd(1500, 3500) }];

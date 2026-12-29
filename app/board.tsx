@@ -86,9 +86,12 @@ export default function Board({ wishes, color, card, onOpen, run, pet }: {
     const b = boxes.get(w.id);
     if (b) height = Math.max(height, b.y + (heights[w.id] ?? b.w * 1.25) + 30);
   }
+  const shelf = { x: pad + 8, y: layout === "narrow" ? 170 : 190, w: Math.max(0, Math.min(W - 2 * pad - 16, 420)) };
   // питомец читает положения карточек на каждом кадре
   useLayoutEffect(() => {
     rects.current = wishes.flatMap((w) => { const b = boxes.get(w.id); return b ? [{ id: w.id, x: b.x, y: b.y, w: b.w, h: heights[w.id] ?? b.w * 1.25 }] : []; });
+    // на пустой доске питомец гуляет по полочке
+    if (!wishes.length && W) rects.current = [{ id: "shelf", x: shelf.x, y: shelf.y, w: shelf.w, h: 0 }];
   });
 
   // порядок наложения: кого трогали позже, тот выше
@@ -155,7 +158,8 @@ export default function Board({ wishes, color, card, onOpen, run, pet }: {
             );
           })}
           {!wishes.length && <p className="hand empty">{T.boardEmpty}</p>}
-          {pet && wishes.length > 0 && <Pet rects={rects} onAdd={pet} />}
+          {pet && !wishes.length && W > 0 && <i className="petshelf" aria-hidden style={{ left: shelf.x, top: shelf.y, width: shelf.w }} />}
+          {pet && W > 0 && <Pet rects={rects} onAdd={pet} />}
         </div>
       </div>
       {wishes.length > 0 && (
