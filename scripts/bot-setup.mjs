@@ -30,13 +30,27 @@ async function call(method, body) {
 
 try {
   await call("setWebhook", { url: `${base}/api/telegram/webhook`, secret_token: secret, allowed_updates: ["message", "callback_query"] });
+  // список команд Telegram показывает по языку своего интерфейса: русским — русский, остальным — английский
   await call("setMyCommands", {
+    commands: [
+      { command: "add", description: "How to add a wish" },
+      { command: "list", description: "My wishes" },
+      { command: "login", description: "Sign-in link for a browser" },
+      { command: "invite", description: "Invite someone to the family" },
+      { command: "birthday", description: "Set your birthday: /birthday 14.02" },
+      { command: "lang", description: "Язык · Language" },
+      { command: "help", description: "What the bot can do" },
+    ],
+  });
+  await call("setMyCommands", {
+    language_code: "ru",
     commands: [
       { command: "add", description: "Как добавить желание" },
       { command: "list", description: "Мои желания" },
       { command: "login", description: "Ссылка для входа в браузере" },
       { command: "invite", description: "Пригласить в семью" },
       { command: "birthday", description: "Указать день рождения: /birthday 14.02" },
+      { command: "lang", description: "Язык · Language" },
       { command: "help", description: "Что умеет бот" },
     ],
   });

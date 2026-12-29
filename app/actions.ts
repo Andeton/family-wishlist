@@ -1,7 +1,9 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { asLang, guessLang, type Lang, ui } from "@/lib/i18n";
 import { db, dbErrorCode } from "@/lib/db";
 import { getMember } from "@/lib/data";
 import { safeUrl } from "@/lib/format";
@@ -9,12 +11,15 @@ import { endSession, sessionMemberId, startSession } from "@/lib/session";
 import { hashToken, newToken } from "@/lib/tokens";
 import type { ActionResult } from "@/lib/types";
 
-const MESSAGES: Record<string, string> = {
-  not_found: "Желание не найдено.",
-  forbidden: "Это действие недоступно.",
-  already_reserved: "Подарок уже занят.",
-  pool_started: "На этот подарок уже скидываются.",
-};
+/** Сообщение для кода ошибки базы на языке человека. */
+const message = (lang: Lang, code: string) => (ui(lang).err as Record<string, string>)[code] ?? ui(lang).err.forbidden;
+
+/** Язык вошедшего человека; без входа — по языку браузера. */
+async function myLang(): Promise<Lang> {
+  const id = await sessionMemberId();
+  const rows = id ? await db()`select lang from members where id = ${id}` : [];
+  return rows[0] ? asLang(rows[0].lang) : guessLang((await headers()).get("accept-language"));
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 async function viewer() {
@@ -30,15 +35,15 @@ async function run(wishId: string | null, fn: (meId: string) => Promise<unknown>
   try {
     me = await viewer();
   } catch {
-    return { ok: false, error: "Сессия закончилась. Войдите заново." };
+    return { ok: false, error: ui(await myLang()).err.session };
   }
-  if (wishId !== null && !UUID.test(wishId)) return { ok: false, error: MESSAGES.not_found };
+  if (wishId !== null && !UUID.test(wishId)) return { ok: false, error: message(me.lang, "not_found") };
   try {
     await fn(me.id);
   } catch (e) {
     const code = dbErrorCode(e);
     if (!code) throw e;
-    return { ok: false, error: MESSAGES[code] ?? MESSAGES.forbidden };
+    return { ok: false, error: message(me.lang, code) };
   }
   refresh();
   return { ok: true };
@@ -54,13 +59,14 @@ export const archiveWish = async (id: string) => run(id, (me) => db()`select arc
 /** Место карточки на доске. Страницу не обновляем: доска уже показывает новое место. */
 export async function placeWish(id: string, layout: string, x: number, y: number, w: number): Promise<ActionResult> {
   const meId = await sessionMemberId();
-  if (!meId) return { ok: false, error: "Сессия закончилась. Войдите заново." };
-  if (!UUID.test(String(id)) || ![x, y, w].every(Number.isFinite)) return { ok: false, error: MESSAGES.forbidden };
+  const E = ui(await myLang()).err;
+  if (!meId) return { ok: false, error: E.session };
+  if (!UUID.test(String(id)) || ![x, y, w].every(Number.isFinite)) return { ok: false, error: E.forbidden };
   try {
     await db()`select place_wish(${meId}, ${id}, ${String(layout)}, ${x}, ${y}, ${w})`;
   } catch (e) {
     if (!dbErrorCode(e)) throw e;
-    return { ok: false, error: MESSAGES.forbidden };
+    return { ok: false, error: E.forbidden };
   }
   return { ok: true };
 }
@@ -68,13 +74,13 @@ export async function placeWish(id: string, layout: string, x: number, y: number
 export const resetBoard = async (layout: string) => run(null, (me) => db()`select reset_board(${me}, ${String(layout)})`);
 
 export async function contribute(id: string, amount: number) {
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) return { ok: false, error: "Неверная сумма." } as const;
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) return { ok: false, error: ui(await myLang()).err.amount } as const;
   return run(id, (me) => db()`select contribute_to_wish(${me}, ${id}, ${Math.round(amount)})`);
 }
 
 export async function addComment(id: string, body: string) {
   const text = String(body).trim().slice(0, 1000);
-  if (!text) return { ok: false, error: "Пустое сообщение." } as const;
+  if (!text) return { ok: false, error: ui(await myLang()).err.emptyMsg } as const;
   return run(id, (me) => db()`select add_comment(${me}, ${id}, ${text})`);
 }
 
@@ -89,13 +95,15 @@ export async function addWish(form: FormData): Promise<ActionResult> {
   const parsed = link ? safeUrl(link) : null;
   const target = Number(str("target", 4));
 
-  if (!title) return { ok: false, error: "Напишите, чего хочется." };
-  if (!["thing", "experience", "goal"].includes(kind)) return { ok: false, error: "Неизвестный вид желания." };
-  if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) return { ok: false, error: "Неверная дата." };
-  if (price !== null && (!Number.isFinite(price) || price < 0 || price > 1e9)) return { ok: false, error: "Неверная цена." };
-  if (link && !parsed) return { ok: false, error: "Ссылка должна начинаться с http:// или https://." };
+  const T = ui(await myLang());
+  const E = T.err;
+  if (!title) return { ok: false, error: E.needTitle };
+  if (!["thing", "experience", "goal"].includes(kind)) return { ok: false, error: E.badKind };
+  if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) return { ok: false, error: E.badDate };
+  if (price !== null && (!Number.isFinite(price) || price < 0 || price > 1e9)) return { ok: false, error: E.badPrice };
+  if (link && !parsed) return { ok: false, error: E.badLink };
   if (kind === "goal" && !(Number.isInteger(target) && target >= 1 && target <= 365)) {
-    return { ok: false, error: "Для цели укажите число шагов от 1 до 365." };
+    return { ok: false, error: E.badSteps };
   }
 
   return run(null, async (meId) => {
@@ -107,7 +115,7 @@ export async function addWish(form: FormData): Promise<ActionResult> {
               ${str("description", 2000) || null}, ${parsed?.url ?? null}, ${parsed?.site ?? null},
               ${kind === "goal" ? null : price}, ${due || null},
               ${kind === "goal" ? 0 : null}, ${kind === "goal" ? target : null},
-              ${kind === "goal" ? str("unit", 30) || "шагов" : null})`;
+              ${kind === "goal" ? str("unit", 30) || T.defaultUnit : null})`;
   });
 }
 
@@ -148,14 +156,18 @@ export async function loginWithToken(token: string) {
 
 export async function guestReserve(token: string, wishId: string, name: string): Promise<ActionResult> {
   const who = String(name).trim().slice(0, 60);
-  if (!who) return { ok: false, error: "Напишите, как вас зовут." };
-  if (!UUID.test(wishId)) return { ok: false, error: MESSAGES.not_found };
+  // гостю показываем язык владельца списка, как и саму страницу
+  const [owner] = await db()`select m.lang from guest_links l join members m on m.id = l.owner_id where l.token_hash = ${hashToken(String(token))}`;
+  const lang = owner ? asLang(owner.lang) : await myLang();
+  const E = ui(lang).err;
+  if (!who) return { ok: false, error: E.needName };
+  if (!UUID.test(wishId)) return { ok: false, error: E.not_found };
   try {
     await db()`select guest_reserve(${hashToken(String(token))}, ${wishId}, ${who})`;
   } catch (e) {
     const code = dbErrorCode(e);
     if (!code) throw e;
-    return { ok: false, error: code === "not_found" ? "Ссылка больше не работает." : (MESSAGES[code] ?? MESSAGES.forbidden) };
+    return { ok: false, error: code === "not_found" ? E.linkDead : message(lang, code) };
   }
   refresh();
   return { ok: true };

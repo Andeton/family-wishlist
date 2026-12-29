@@ -1,13 +1,19 @@
 "use client";
 
 import Script from "next/script";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { guessLang, ui } from "@/lib/i18n";
 
 type TelegramWindow = Window & { Telegram?: { WebApp?: { initData?: string; ready?: () => void } } };
+
+const noop = () => () => {};
 
 /** Экран входа. Внутри Telegram входит сам по initData; в обычном браузере объясняет, где взять ссылку. */
 export default function Login() {
   const [state, setState] = useState<"idle" | "busy" | "stranger" | "failed">("idle");
+  // человек ещё не вошёл, поэтому язык берём у браузера; на сервере — русский
+  const lang = useSyncExternalStore(noop, () => guessLang(navigator.language), () => "ru" as const);
+  const T = ui(lang);
 
   async function tryTelegram() {
     const app = (window as TelegramWindow).Telegram?.WebApp;
@@ -26,13 +32,8 @@ export default function Login() {
   return (
     <main className="gate">
       <Script src="https://telegram.org/js/telegram-web-app.js" strategy="afterInteractive" onLoad={tryTelegram} />
-      <h1>Наши желания</h1>
-      {state === "busy" && <p>Входим через Telegram…</p>}
-      {state === "stranger" && <p>Вас пока нет в семье. Попросите у кого-нибудь из родных приглашение.</p>}
-      {state === "failed" && <p>Не получилось войти. Закройте окно и откройте приложение из бота ещё раз.</p>}
-      {state === "idle" && (
-        <p>Откройте приложение из бота в Telegram или попросите у него ссылку для входа командой /login.</p>
-      )}
+      <h1>{T.brand}</h1>
+      <p>{T.login[state]}</p>
     </main>
   );
 }

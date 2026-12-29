@@ -1,21 +1,22 @@
-const MON = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+import { type Lang, months, ui } from "./i18n";
 
 // Цены в долларах: центы показываем, только когда они есть.
 export const money = (n: number) =>
   "$" + n.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 
-export function fmtDate(d: string | null) {
-  if (!d) return "без даты";
+export function fmtDate(d: string | null, lang: Lang = "ru") {
+  if (!d) return ui(lang).noDate;
   const [y, m, day] = d.split("-");
-  return `${+day} ${MON[+m - 1]} ${y}`;
+  return `${+day} ${months(lang)[+m - 1]} ${y}`;
 }
 
-export const fmtShort = (d: string | null) => (d ? fmtDate(d).slice(0, -5) : "");
+export const fmtShort = (d: string | null, lang: Lang = "ru") => (d ? fmtDate(d, lang).slice(0, -5) : "");
 
-export function relDays(d: string | null, today: string) {
+export function relDays(d: string | null, today: string, lang: Lang = "ru") {
   if (!d) return "";
+  const T = ui(lang);
   const n = Math.round((Date.parse(d) - Date.parse(today)) / 864e5);
-  return n < 0 ? "срок прошёл" : n === 0 ? "сегодня" : `через ${n} дн.`;
+  return n < 0 ? T.overdue : n === 0 ? T.today : T.inDays(n);
 }
 
 /** Устойчивое число из строки: наклон карточки на доске не меняется между отрисовками. */

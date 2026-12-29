@@ -16,7 +16,7 @@ async function Home() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<main className="gate"><p>Загружаем желания…</p></main>}>
+    <Suspense fallback={<main className="gate"><p>…</p></main>}>
       <Home />
     </Suspense>
   );

@@ -1,6 +1,8 @@
 import { Bot, type Context, InlineKeyboard, Keyboard } from "grammy";
 import { db } from "./db";
+import { botText, help } from "./bot-text";
 import { fmtDate, money, safeUrl } from "./format";
+import { asLang, guessLang, type Lang, ui } from "./i18n";
 import { fetchPreview, parsePrice, type LinkPreview } from "./link-preview";
 import { hashToken, newToken } from "./tokens";
 
@@ -13,40 +15,20 @@ export type BotDeps = {
   now?: () => Date;
 };
 
-type Me = { id: string; family_id: string; name: string; role: "admin" | "adult" | "child"; birthday: string | null; family_name: string };
+type Me = { id: string; family_id: string; name: string; role: "admin" | "adult" | "child"; birthday: string | null; family_name: string; lang: Lang };
 type WishRow = { id: string; owner_id: string | null; kind: "thing" | "experience" | "goal"; title: string; site: string | null; price: string | null; due: string | null; image_path: string | null };
 
 const COLORS = ["#f2957c", "#7fb6ee", "#c2a3ee", "#8fd6a8", "#e8a0c8", "#9ad4d6", "#d9b38c"];
-const KIND = { thing: "Вещь", experience: "Впечатление", goal: "Цель" };
-// Кнопки постоянного меню под полем ввода. Их текст приходит обычным сообщением.
-export const MENU = { add: "➕ Добавить желание", list: "📋 Мои желания", board: "🖼 Открыть доску", invite: "👪 Пригласить в семью", help: "❓ Как это работает" };
-const HOW_TO_ADD = [
-  "Пришлите одним сообщением то, чего хочется:",
-  "",
-  "🔗 ссылку на товар — сам возьму название, картинку и цену",
-  "✏️ просто текст — например «Тёплый плед»",
-  "📷 фото с подписью",
-  "",
-  "Цену можно дописать числом рядом со ссылкой: «19.99 https://…».",
-  "После этого кнопками под ответом можно выбрать дату и для кого желание.",
-].join("\n");
-const HELP = [
-  HOW_TO_ADD,
-  "",
-  "Родные видят ваш список и могут втайне отметить, что подарят. Вы этого не увидите — будет сюрприз.",
-  "",
-  "/add — как добавить желание",
-  "/list — мои желания",
-  "/login — ссылка для входа в браузере",
-  "/invite — пригласить в семью",
-  "/birthday 14.02 — указать день рождения",
-].join("\n");
+/** Подписи кнопок меню на русском: по ним же бот узнаёт нажатие. */
+export const MENU = botText("ru").menu;
+/** Текст кнопки меню на любом из языков: человек мог сменить язык, а клавиатура осталась старой. */
+const menuKey = (k: keyof typeof MENU) => [botText("ru").menu[k], botText("en").menu[k]];
 
 async function findMember(telegramId: number): Promise<Me | null> {
   const rows = await db()`
-    select m.id, m.family_id, m.name, m.role, m.birthday::text, f.name as family_name
+    select m.id, m.family_id, m.name, m.role, m.birthday::text, m.lang, f.name as family_name
       from members m join families f on f.id = m.family_id where m.telegram_id = ${telegramId}`;
-  return (rows[0] as Me | undefined) ?? null;
+  return rows[0] ? ({ ...rows[0], lang: asLang(rows[0].lang) } as Me) : null;
 }
 
 /** Ближайшая дата с тем же днём и месяцем, начиная с сегодняшнего дня. */
@@ -70,44 +52,50 @@ export function createBot({ token, appUrl, preview = fetchPreview, botInfo, now 
   const canOpen = base.startsWith("https://"); // Telegram открывает внутри себя только https
 
   /** Постоянное меню под полем ввода. */
-  const menu = () => {
-    const kb = new Keyboard().text(MENU.add).text(MENU.list).row();
-    if (canOpen) kb.webApp(MENU.board, base);
-    return kb.text(MENU.invite).row().text(MENU.help).resized().persistent();
+  const menu = (lang: Lang) => {
+    const M = botText(lang).menu;
+    const kb = new Keyboard().text(M.add).text(M.list).row();
+    if (canOpen) kb.webApp(M.board, base);
+    return kb.text(M.invite).row().text(M.help).text(M.lang).resized().persistent();
   };
+  /** Язык того, кто ещё не в семье: по языку его Telegram. */
+  const guest = (ctx: Context) => guessLang(ctx.from?.language_code);
 
   const dueDates = (me: Me) => {
     const t = today();
     return { ny: `${t.slice(0, 4)}-12-31`, bday: me.birthday ? nextOccurrence(me.birthday.slice(5), t) : null };
   };
 
-  const describe = (w: WishRow) =>
-    [
-      `✅ Добавил на доску: «${w.title}»`,
+  const describe = (w: WishRow, lang: Lang) => {
+    const B = botText(lang);
+    return [
+      B.added(w.title),
       [w.price ? money(Number(w.price)) : "", w.site ?? ""].filter(Boolean).join(" · "),
       "",
-      `Когда: ${w.due ? "к " + fmtDate(w.due) : "без даты"}`,
-      `Для кого: ${w.owner_id ? "для меня" : "для всей семьи"}`,
-      w.kind === "goal" ? "" : `Что это: ${KIND[w.kind].toLowerCase()}`,
+      B.when + (w.due ? B.by + fmtDate(w.due, lang) : B.noDate),
+      B.forWho + (w.owner_id ? B.forMeLow : B.forFamilyLow),
+      w.kind === "goal" ? "" : B.whatIs + ui(lang).kind[w.kind].toLowerCase(),
       "",
-      "Больше ничего делать не нужно. Кнопками ниже можно уточнить.",
+      B.nothingElse,
     ].filter((line, i, all) => line || (i > 0 && all[i - 1])).join("\n");
+  };
 
   /** Кнопки под желанием: в каждой строке один вопрос, выбранный ответ отмечен галочкой. */
   const keyboard = (w: WishRow, me: Me) => {
     const d = dueDates(me);
+    const B = botText(me.lang), K = ui(me.lang).kind;
     const on = (yes: boolean, label: string) => (yes ? "✓ " : "") + label;
     const kb = new InlineKeyboard()
-      .text(on(!w.due, "Без даты"), `due:${w.id}:none`)
-      .text(on(w.due === d.ny, "К Новому году"), `due:${w.id}:ny`)
-      .text(on(!!d.bday && w.due === d.bday, "Ко дню рождения"), `due:${w.id}:bday`)
+      .text(on(!w.due, B.bNoDate), `due:${w.id}:none`)
+      .text(on(w.due === d.ny, B.bNewYear), `due:${w.id}:ny`)
+      .text(on(!!d.bday && w.due === d.bday, B.bBirthday), `due:${w.id}:bday`)
       .row()
-      .text(on(!!w.owner_id, "Для меня"), `own:${w.id}:me`)
-      .text(on(!w.owner_id, "Для всей семьи"), `own:${w.id}:fam`)
+      .text(on(!!w.owner_id, B.bForMe), `own:${w.id}:me`)
+      .text(on(!w.owner_id, B.bForFamily), `own:${w.id}:fam`)
       .row();
-    if (w.kind !== "goal") kb.text(on(w.kind === "thing", "Вещь"), `kind:${w.id}:thing`).text(on(w.kind === "experience", "Впечатление"), `kind:${w.id}:experience`).row();
-    kb.text(w.image_path ? "🖼 Заменить фото" : "🖼 Добавить фото", `pic:${w.id}`).text("🗑 Удалить", `del:${w.id}`);
-    if (canOpen) kb.row().webApp("Открыть доску", base);
+    if (w.kind !== "goal") kb.text(on(w.kind === "thing", K.thing), `kind:${w.id}:thing`).text(on(w.kind === "experience", K.experience), `kind:${w.id}:experience`).row();
+    kb.text(w.image_path ? B.bReplacePhoto : B.bAddPhoto, `pic:${w.id}`).text(B.bDelete, `del:${w.id}`);
+    if (canOpen) kb.row().webApp(B.openBoard, base);
     return kb;
   };
 
@@ -118,15 +106,16 @@ export function createBot({ token, appUrl, preview = fetchPreview, botInfo, now 
   /** Достаёт участника; незнакомцу объясняет, как попасть в семью. */
   async function requireMember(ctx: Context): Promise<Me | null> {
     const me = ctx.from ? await findMember(ctx.from.id) : null;
-    if (!me) await ctx.reply("Сначала нужна семья. Нажмите /start, чтобы создать свою, или откройте ссылку-приглашение от родных.");
+    if (!me) await ctx.reply(botText(guest(ctx)).needFamily);
     return me;
   }
 
   async function addMember(ctx: Context, familyId: string, role: Me["role"]) {
     const [{ count }] = await sql`select count(*)::int from members where family_id = ${familyId}`;
-    const name = (ctx.from!.first_name || "Без имени").slice(0, 60);
-    await sql`insert into members (family_id, telegram_id, name, role, color)
-              values (${familyId}, ${ctx.from!.id}, ${name}, ${role}, ${COLORS[count % COLORS.length]})`;
+    const lang = guest(ctx);
+    const name = (ctx.from!.first_name || botText(lang).noName).slice(0, 60);
+    await sql`insert into members (family_id, telegram_id, name, role, color, lang)
+              values (${familyId}, ${ctx.from!.id}, ${name}, ${role}, ${COLORS[count % COLORS.length]}, ${lang})`;
   }
 
   // ---- знакомство, семья, приглашения ----
@@ -134,9 +123,10 @@ export function createBot({ token, appUrl, preview = fetchPreview, botInfo, now 
   pm.command("start", async (ctx) => {
     const me = await findMember(ctx.from.id);
     const payload = ctx.match.trim();
+    const lang = me?.lang ?? guest(ctx), B = botText(lang);
 
     if (payload.startsWith("inv_")) {
-      if (me) return ctx.reply(`Вы уже в семье «${me.family_name}». Состоять можно только в одной.`);
+      if (me) return ctx.reply(B.alreadyIn(me.family_name));
       const joined = await sql.begin(async (tx) => {
         const [inv] = await tx`
           update invites set used_at = now()
@@ -145,50 +135,49 @@ export function createBot({ token, appUrl, preview = fetchPreview, botInfo, now 
         if (!inv) return null;
         const [{ count }] = await tx`select count(*)::int from members where family_id = ${inv.family_id}`;
         const [m] = await tx`
-          insert into members (family_id, telegram_id, name, role, color)
-          values (${inv.family_id}, ${ctx.from.id}, ${(ctx.from.first_name || "Без имени").slice(0, 60)}, ${inv.role}, ${COLORS[count % COLORS.length]})
+          insert into members (family_id, telegram_id, name, role, color, lang)
+          values (${inv.family_id}, ${ctx.from.id}, ${(ctx.from.first_name || B.noName).slice(0, 60)}, ${inv.role}, ${COLORS[count % COLORS.length]}, ${lang})
           returning id`;
         await tx`update invites set used_by = ${m.id} where token_hash = ${hashToken(payload.slice(4))}`;
         const [f] = await tx`select name from families where id = ${inv.family_id}`;
         return f.name as string;
       });
-      if (!joined) return ctx.reply("Приглашение уже использовано или устарело. Попросите новое.");
-      return ctx.reply(`Добро пожаловать в семью «${joined}»!\n\n${HELP}`, { reply_markup: menu() });
+      if (!joined) return ctx.reply(B.inviteUsed);
+      return ctx.reply(`${B.welcome(joined)}\n\n${help(lang)}`, { reply_markup: menu(lang) });
     }
 
-    if (me) return ctx.reply(`Вы в семье «${me.family_name}».\n\n${HELP}`, { reply_markup: menu() });
-    return ctx.reply(
-      "Привет! Это семейный список желаний: каждый пишет, чего хочет, а родные втайне выбирают, что подарить.\n\nЕсли вас пригласили, откройте ссылку-приглашение. Если вы первый, создайте семью.",
-      { reply_markup: new InlineKeyboard().text("Создать семью", "newfam") },
-    );
+    if (me) return ctx.reply(`${B.youAreIn(me.family_name)}\n\n${help(lang)}`, { reply_markup: menu(lang) });
+    return ctx.reply(B.hello, { reply_markup: new InlineKeyboard().text(B.createFamily, "newfam") });
   });
 
   pm.callbackQuery("newfam", async (ctx) => {
-    if (await findMember(ctx.from.id)) return ctx.answerCallbackQuery("Вы уже в семье.");
-    const name = `Семья ${(ctx.from.first_name || "").slice(0, 60)}`.trim();
+    const lang = guest(ctx), B = botText(lang);
+    if (await findMember(ctx.from.id)) return ctx.answerCallbackQuery(B.alreadyInShort);
+    const name = B.familyName((ctx.from.first_name || "").slice(0, 60));
     const [f] = await sql`insert into families (name) values (${name}) returning id`;
     await addMember(ctx, f.id, "admin");
     await ctx.answerCallbackQuery();
-    await ctx.reply(`Готово, «${name}» создана. Позовите родных кнопкой «${MENU.invite}».\n\n${HELP}`, { reply_markup: menu() });
+    await ctx.reply(`${B.created(name, B.menu.invite)}\n\n${help(lang)}`, { reply_markup: menu(lang) });
   });
 
   const invite = async (ctx: Context) => {
     const me = await requireMember(ctx);
     if (!me) return;
-    if (me.role === "child") return ctx.reply("Приглашать в семью могут взрослые.");
-    await ctx.reply("Кого приглашаем?", { reply_markup: new InlineKeyboard().text("Взрослого", "inv:adult").text("Ребёнка", "inv:child") });
+    const B = botText(me.lang);
+    if (me.role === "child") return ctx.reply(B.onlyAdults);
+    await ctx.reply(B.whoInvite, { reply_markup: new InlineKeyboard().text(B.adult, "inv:adult").text(B.child, "inv:child") });
   };
   pm.command("invite", invite);
-  pm.hears(MENU.invite, invite);
+  pm.hears(menuKey("invite"), invite);
 
   pm.callbackQuery(/^inv:(adult|child)$/, async (ctx) => {
     const me = await findMember(ctx.from.id);
-    if (!me || me.role === "child") return ctx.answerCallbackQuery("Приглашать могут взрослые члены семьи.");
+    if (!me || me.role === "child") return ctx.answerCallbackQuery(botText(me?.lang ?? guest(ctx)).onlyAdultsShort);
     const t = newToken();
     await sql`insert into invites (token_hash, family_id, role, created_by, expires_at)
               values (${hashToken(t)}, ${me.family_id}, ${ctx.match[1]}, ${me.id}, now() + interval '7 days')`;
     await ctx.answerCallbackQuery();
-    await ctx.reply(`Перешлите эту ссылку. Она на одного человека и работает 7 дней.\n\nhttps://t.me/${ctx.me.username}?start=inv_${t}`, {
+    await ctx.reply(`${botText(me.lang).inviteLink}\n\nhttps://t.me/${ctx.me.username}?start=inv_${t}`, {
       link_preview_options: { is_disabled: true },
     });
   });
@@ -198,7 +187,7 @@ export function createBot({ token, appUrl, preview = fetchPreview, botInfo, now 
     if (!me) return;
     const t = newToken();
     await sql`insert into login_tokens (token_hash, member_id, expires_at) values (${hashToken(t)}, ${me.id}, now() + interval '10 minutes')`;
-    await ctx.reply(`Ссылка для входа в браузере. Одноразовая, работает 10 минут. Никому её не пересылайте.\n\n${base}/auth/${t}`, {
+    await ctx.reply(`${botText(me.lang).loginLink}\n\n${base}/auth/${t}`, {
       link_preview_options: { is_disabled: true },
     });
   });
@@ -210,33 +199,54 @@ export function createBot({ token, appUrl, preview = fetchPreview, botInfo, now 
     const iso = m ? `${m[3] ?? "2000"}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : "";
     const d = new Date(iso + "T00:00:00Z");
     if (!m || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== iso) {
-      return ctx.reply("Напишите дату так: /birthday 14.02 или /birthday 14.02.1990");
+      return ctx.reply(botText(me.lang).birthdayFormat);
     }
     await sql`update members set birthday = ${iso} where id = ${me.id}`;
-    await ctx.reply("Запомнил. Теперь желания можно ставить «ко дню рождения».");
+    await ctx.reply(botText(me.lang).birthdaySaved);
   });
 
-  pm.command("help", (ctx) => ctx.reply(HELP, { reply_markup: menu() }));
-  pm.hears(MENU.help, (ctx) => ctx.reply(HELP, { reply_markup: menu() }));
+  /** Язык собеседника: выбранный в боте, а до вступления в семью — язык его Telegram. */
+  const langOf = async (ctx: Context) => (ctx.from && (await findMember(ctx.from.id))?.lang) || guest(ctx);
 
-  const howToAdd = (ctx: Context) => ctx.reply(HOW_TO_ADD, { reply_markup: menu() });
+  const showHelp = async (ctx: Context) => { const lang = await langOf(ctx); await ctx.reply(help(lang), { reply_markup: menu(lang) }); };
+  pm.command("help", showHelp);
+  pm.hears(menuKey("help"), showHelp);
+
+  const howToAdd = async (ctx: Context) => { const lang = await langOf(ctx); await ctx.reply(botText(lang).howToAdd, { reply_markup: menu(lang) }); };
   pm.command("add", howToAdd);
-  pm.hears(MENU.add, howToAdd);
+  pm.hears(menuKey("add"), howToAdd);
+
+  // язык выбирают здесь; он же действует в приложении
+  const chooseLang = (ctx: Context) =>
+    ctx.reply("Выберите язык · Choose your language", { reply_markup: new InlineKeyboard().text("Русский", "lang:ru").text("English", "lang:en") });
+  pm.command(["lang", "language"], chooseLang);
+  pm.hears(menuKey("lang"), chooseLang);
+  pm.callbackQuery(/^lang:(ru|en)$/, async (ctx) => {
+    const lang = asLang(ctx.match[1]);
+    const me = await findMember(ctx.from.id);
+    if (!me) return ctx.answerCallbackQuery(botText(lang).needFamily);
+    await sql`update members set lang = ${lang} where id = ${me.id}`;
+    await ctx.answerCallbackQuery();
+    await ctx.reply(botText(lang).langSet, { reply_markup: menu(lang) });
+    // кнопка слева от поля ввода тоже подписана; если не вышло, останется прежняя
+    if (canOpen) await ctx.api.setChatMenuButton({ chat_id: ctx.chat!.id, menu_button: { type: "web_app", text: botText(lang).menuButton, web_app: { url: base } } }).catch(() => {});
+  });
 
   const list = async (ctx: Context) => {
     const me = await requireMember(ctx);
     if (!me) return;
     const rows = await sql`select title, price::text, due_date::text as due from wishes
                             where owner_id = ${me.id} and status = 'active' order by created_at desc limit 30`;
-    const open = canOpen ? { reply_markup: new InlineKeyboard().webApp("Открыть доску", base) } : {};
-    if (!rows.length) return ctx.reply(`У вас пока нет желаний. Нажмите «${MENU.add}».`, open);
-    const lines = rows.map((w) => "• " + [w.title, w.price ? money(Number(w.price)) : "", w.due ? "к " + fmtDate(w.due) : ""].filter(Boolean).join(" · "));
-    await ctx.reply(`Ваши желания (${rows.length}):\n\n${lines.join("\n")}`, open);
+    const B = botText(me.lang);
+    const open = canOpen ? { reply_markup: new InlineKeyboard().webApp(B.openBoard, base) } : {};
+    if (!rows.length) return ctx.reply(B.emptyList(B.menu.add), open);
+    const lines = rows.map((w) => "• " + [w.title, w.price ? money(Number(w.price)) : "", w.due ? B.by + fmtDate(w.due, me.lang) : ""].filter(Boolean).join(" · "));
+    await ctx.reply(`${B.yourWishes(rows.length)}\n\n${lines.join("\n")}`, open);
   };
   pm.command("list", list);
-  pm.hears(MENU.list, list);
+  pm.hears(menuKey("list"), list);
   // кнопка доски без https не открывает приложение: тогда даём ссылку для входа
-  pm.hears(MENU.board, (ctx) => ctx.reply(canOpen ? "Нажмите кнопку «Доска» слева от поля ввода или отправьте /login, чтобы открыть в браузере." : "Отправьте /login — пришлю ссылку для входа."));
+  pm.hears(menuKey("board"), async (ctx) => { const B = botText(await langOf(ctx)); await ctx.reply(canOpen ? B.boardHint : B.loginHint); });
 
   // ---- желания ----
 
@@ -244,7 +254,7 @@ export function createBot({ token, appUrl, preview = fetchPreview, botInfo, now 
     const [w] = await sql`
       insert into wishes ${sql({ family_id: me.family_id, owner_id: me.id, created_by: me.id, ...row })}
       returning id, owner_id, kind, title, site, price::text, due_date::text as due, image_path`;
-    const sent = await ctx.reply(describe(w as WishRow), { reply_markup: keyboard(w as WishRow, me), link_preview_options: { is_disabled: true } });
+    const sent = await ctx.reply(describe(w as WishRow, me.lang), { reply_markup: keyboard(w as WishRow, me), link_preview_options: { is_disabled: true } });
     // запоминаем ответ бота: фото, присланное ответом на него, прикрепится к этому желанию
     await sql`update wishes set tg_message_id = ${sent.message_id} where id = ${w.id}`;
   }
@@ -253,7 +263,7 @@ export function createBot({ token, appUrl, preview = fetchPreview, botInfo, now 
     const me = await requireMember(ctx);
     if (!me) return;
     const text = ctx.message.text.trim();
-    if (!text || text.startsWith("/")) return ctx.reply("Такой команды нет.\n\n" + HELP, { reply_markup: menu() });
+    if (!text || text.startsWith("/")) return ctx.reply(`${botText(me.lang).noCommand}\n\n${help(me.lang)}`, { reply_markup: menu(me.lang) });
 
     const entity = ctx.message.entities?.find((e) => e.type === "url" || e.type === "text_link");
     const rawUrl = entity ? (entity.type === "text_link" ? entity.url : ctx.message.text.slice(entity.offset, entity.offset + entity.length)) : null;
@@ -269,7 +279,7 @@ export function createBot({ token, appUrl, preview = fetchPreview, botInfo, now 
     const ownPrice = /^\$?\s*\d[\d\s.,]*\$?$/.test(own) ? parsePrice(own) : null;
     const p = await preview(link.url).catch(() => null);
     await saveWish(ctx, me, {
-      title: (own.length >= 3 && ownPrice === null ? own : p?.title || `Товар с ${link.site}`).slice(0, 200),
+      title: (own.length >= 3 && ownPrice === null ? own : p?.title || botText(me.lang).itemFrom(link.site)).slice(0, 200),
       description: p?.description ?? null,
       url: link.url.slice(0, 2000),
       site: link.site.slice(0, 200),
@@ -296,8 +306,9 @@ export function createBot({ token, appUrl, preview = fetchPreview, botInfo, now 
                    where id = (select id from wishes where created_by = ${me.id} and status = 'active'
                                   and created_at > now() - interval '15 minutes' order by created_at desc limit 1)
                   returning title`;
-    if (target) return ctx.reply(`Картинка добавлена к желанию «${target.title}».`);
-    await ctx.reply(replyTo ? "Не нашёл желание, к которому это ответ." : "К чему это фото? Добавьте подпись, и я запишу новое желание.");
+    const B = botText(me.lang);
+    if (target) return ctx.reply(B.picAdded(target.title));
+    await ctx.reply(replyTo ? B.picNoTarget : B.picWhat);
   });
 
   // у старых сообщений кнопки «kind» и «own» без значения: они переключают на противоположное
@@ -305,23 +316,24 @@ export function createBot({ token, appUrl, preview = fetchPreview, botInfo, now 
     const [, action, id, arg] = ctx.match;
     const me = await findMember(ctx.from.id);
     const w = me && (await loadWish(id, me));
-    if (!me || !w) return ctx.answerCallbackQuery("Это желание уже нельзя изменить.");
+    const B = botText(me?.lang ?? guest(ctx));
+    if (!me || !w) return ctx.answerCallbackQuery(B.cantChange);
 
     if (action === "del") {
       await sql`update wishes set status = 'archived' where id = ${id}`;
-      await ctx.answerCallbackQuery("Удалено");
-      return ctx.editMessageText(`Удалено: «${w.title}»`).catch(() => {});
+      await ctx.answerCallbackQuery(B.deleted);
+      return ctx.editMessageText(B.deletedMsg(w.title)).catch(() => {});
     }
     if (action === "pic") {
       await ctx.answerCallbackQuery();
       // force_reply сам открывает ответ на это сообщение, так фото попадёт к нужному желанию
-      const sent = await ctx.reply(`Пришлите фото для «${w.title}».`, { reply_markup: { force_reply: true, input_field_placeholder: "Прикрепите фото" } });
+      const sent = await ctx.reply(B.sendPhoto(w.title), { reply_markup: { force_reply: true, input_field_placeholder: B.photoPlaceholder } });
       await sql`update wishes set tg_message_id = ${sent.message_id} where id = ${id}`;
       return;
     }
     if (action === "due") {
       const d = dueDates(me);
-      if (arg === "bday" && !d.bday) return ctx.answerCallbackQuery({ text: "Сначала укажите день рождения: отправьте /birthday 14.02", show_alert: true });
+      if (arg === "bday" && !d.bday) return ctx.answerCallbackQuery({ text: B.needBirthday, show_alert: true });
       await sql`update wishes set due_date = ${arg === "ny" ? d.ny : arg === "bday" ? d.bday : null} where id = ${id}`;
     }
     if (action === "kind" && w.kind !== "goal") {
@@ -339,11 +351,11 @@ export function createBot({ token, appUrl, preview = fetchPreview, botInfo, now 
       }
     }
     const fresh = (await loadWish(id, me))!;
-    await ctx.answerCallbackQuery("Сохранено");
-    await ctx.editMessageText(describe(fresh), { reply_markup: keyboard(fresh, me), link_preview_options: { is_disabled: true } }).catch(() => {});
+    await ctx.answerCallbackQuery(B.saved);
+    await ctx.editMessageText(describe(fresh, me.lang), { reply_markup: keyboard(fresh, me), link_preview_options: { is_disabled: true } }).catch(() => {});
   });
 
-  pm.on("message", (ctx) => ctx.reply("Я понимаю текст, ссылки и фото.\n\n" + HELP, { reply_markup: menu() }));
+  pm.on("message", async (ctx) => { const lang = await langOf(ctx); await ctx.reply(`${botText(lang).unknownMsg}\n\n${help(lang)}`, { reply_markup: menu(lang) }); });
 
   bot.catch((err) => console.error("bot error", err.error));
   return bot;

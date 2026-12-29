@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { hash } from "./format";
+import { asLang } from "./i18n";
 import type { GuestLink, GuestWish, Member, Wish } from "./types";
 
 const num = (v: string | null) => (v === null ? null : Number(v));
@@ -12,20 +13,20 @@ export function imageSrc(id: string, path: string | null) {
 
 export async function getMember(id: string): Promise<(Member & { familyId: string; familyName: string }) | null> {
   const rows = await db()`
-    select m.id, m.name, m.role, m.color, m.birthday::text, m.family_id, f.name as family_name
+    select m.id, m.name, m.role, m.color, m.lang, m.birthday::text, m.family_id, f.name as family_name
       from members m join families f on f.id = m.family_id
      where m.id = ${id}`;
   const r = rows[0];
   return r
-    ? { id: r.id, name: r.name, role: r.role, color: r.color, birthday: r.birthday, familyId: r.family_id, familyName: r.family_name }
+    ? { id: r.id, name: r.name, role: r.role, color: r.color, lang: asLang(r.lang), birthday: r.birthday, familyId: r.family_id, familyName: r.family_name }
     : null;
 }
 
 export async function getFamilyMembers(familyId: string): Promise<Member[]> {
   const rows = await db()`
-    select id, name, role, color, birthday::text from members
+    select id, name, role, color, lang, birthday::text from members
      where family_id = ${familyId} order by created_at, name`;
-  return rows.map((r) => ({ id: r.id, name: r.name, role: r.role, color: r.color, birthday: r.birthday }));
+  return rows.map((r) => ({ id: r.id, name: r.name, role: r.role, color: r.color, lang: asLang(r.lang), birthday: r.birthday }));
 }
 
 /** Все желания семьи глазами зрителя. Что скрыто от него, решает база. */
@@ -90,7 +91,7 @@ export async function getGuestLinks(memberId: string): Promise<GuestLink[]> {
 export async function getGuestView(tokenHash: Buffer) {
   const sql = db();
   const links = await sql`
-    select l.allow_reserve, l.hide_prices, m.name, m.color from guest_links l join members m on m.id = l.owner_id
+    select l.allow_reserve, l.hide_prices, m.name, m.color, m.lang from guest_links l join members m on m.id = l.owner_id
      where l.token_hash = ${tokenHash} and l.revoked_at is null and (l.expires_at is null or l.expires_at > now())`;
   if (!links[0]) return null;
   const rows = await sql`select w.*, w.due_date::text as due from wishes_for_guest(${tokenHash}) w`;
@@ -107,5 +108,5 @@ export async function getGuestView(tokenHash: Buffer) {
     reserved: w.reserved,
     reservedHere: w.reserved_by_this_link,
   }));
-  return { owner: { name: links[0].name as string, color: links[0].color as string }, allowReserve: links[0].allow_reserve as boolean, wishes };
+  return { owner: { name: links[0].name as string, color: links[0].color as string, lang: asLang(links[0].lang) }, allowReserve: links[0].allow_reserve as boolean, wishes };
 }

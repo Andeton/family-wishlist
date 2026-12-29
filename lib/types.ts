@@ -1,5 +1,6 @@
 export type Member = {
   id: string;
+  lang: Lang;
   name: string;
   role: "admin" | "adult" | "child";
   color: string;
@@ -7,6 +8,8 @@ export type Member = {
 };
 
 export type WishKind = "thing" | "experience" | "goal";
+
+import type { Lang } from "./i18n";
 
 export type Layout = "wide" | "narrow";
 /** Место карточки на доске в долях её ширины; t: когда её трогали. */

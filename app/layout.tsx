@@ -7,8 +7,8 @@ const ui = Golos_Text({ variable: "--font-ui", subsets: ["latin", "cyrillic"], w
 const mono = PT_Mono({ variable: "--font-mono", subsets: ["latin", "cyrillic"], weight: "400" });
 
 export const metadata: Metadata = {
-  title: "Наши желания",
-  description: "Семейный вишлист",
+  title: "Наши желания · Our Wishes",
+  description: "Семейный вишлист · Family wishlist",
   robots: { index: false, follow: false },
 };
 export const viewport: Viewport = { themeColor: "#14110e" };

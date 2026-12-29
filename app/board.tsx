@@ -4,6 +4,7 @@ import { type CSSProperties, type PointerEvent as RPointerEvent, type ReactNode,
 import { hash } from "@/lib/format";
 import type { ActionResult, Layout, Place, Wish } from "@/lib/types";
 import * as act from "./actions";
+import { useT } from "./lang";
 
 type Box = { x: number; y: number; w: number }; // пиксели
 type Drag = { id: string; mode: "move" | "size"; px: number; py: number; box: Box; moved: boolean };
@@ -22,6 +23,7 @@ export default function Board({ wishes, color, card, onOpen, run }: {
   onOpen: (id: string) => void;
   run: (fn: () => Promise<ActionResult>) => void;
 }) {
+  const { T } = useT();
   const cork = useRef<HTMLDivElement>(null);
   const pins = useRef(new Map<string, HTMLElement>());
   const drag = useRef<Drag | null>(null);
@@ -143,13 +145,13 @@ export default function Board({ wishes, color, card, onOpen, run }: {
               </button>
             );
           })}
-          {!wishes.length && <p className="hand" style={{ color: "#3a2a17" }}>Пока пусто. Добавьте первое желание.</p>}
+          {!wishes.length && <p className="hand" style={{ color: "#3a2a17" }}>{T.boardEmpty}</p>}
         </div>
       </div>
       {wishes.length > 0 && (
         <div className="boardtools">
-          <button className="btn" aria-pressed={arrange} onClick={() => setArrange(!arrange)}>{arrange ? "Готово" : "Расставить"}</button>
-          {anyPlaced && <button className="btn" onClick={reset}>Вернуть по порядку</button>}
+          <button className="btn" aria-pressed={arrange} onClick={() => setArrange(!arrange)}>{arrange ? T.arrangeDone : T.arrange}</button>
+          {anyPlaced && <button className="btn" onClick={reset}>{T.resetBoard}</button>}
         </div>
       )}
     </div>

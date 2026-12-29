@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createBot, MENU, nextOccurrence } from "@/lib/bot";
+import { getMember } from "@/lib/data";
 import { imageSrc } from "@/lib/data";
 import { db } from "@/lib/db";
 import { hashToken } from "@/lib/tokens";
@@ -284,4 +285,40 @@ describe("nextOccurrence", () => {
     expect(nextOccurrence("02-29", "2026-12-29")).toBe("2027-02-28");
     expect(nextOccurrence("02-29", "2027-12-29")).toBe("2028-02-29");
   });
+
+  it("язык: выбирается в боте, меняет ответы бота и язык приложения", async () => {
+    expect((await getMember((await member(M)).id))!.lang).toBe("ru");
+    await say(M, "/lang");
+    expect(labels()).toEqual([["Русский", "English"]]);
+    await press(M, "lang:en");
+    expect(calls.find((c) => c.method === "sendMessage" && String(c.payload.text).startsWith("Language: English"))!.payload.reply_markup.keyboard[0].map((b: { text: string }) => b.text)).toEqual(["➕ Add a wish", "📋 My wishes"]);
+    expect(calls.at(-1)).toMatchObject({ method: "setChatMenuButton", payload: { menu_button: { text: "Board" } } });
+    expect((await getMember((await member(M)).id))!.lang).toBe("en");
+
+    await say(M, "A warm blanket");
+    expect(lastText()).toContain("✅ Added to the board: “A warm blanket”");
+    expect(lastText()).toContain("When: no date\nFor: me\nType: item");
+    expect(labels()[0]).toEqual(["✓ No date", "By New Year", "By my birthday"]);
+    // кнопки старой русской клавиатуры продолжают работать после смены языка
+    await say(M, MENU.list);
+    expect(lastText()).toMatch(/^Your wishes \(\d+\):/);
+    await say(M, "📋 My wishes");
+    expect(lastText()).toMatch(/^Your wishes/);
+
+    await press(M, "lang:ru");
+    await say(M, MENU.add);
+    expect(lastText()).toContain("ссылку на товар");
+  });
+
+  it("новичок с английским Telegram получает английский сразу", async () => {
+    const E = { ...user(7, "Emma"), language_code: "en" };
+    await say(E, "/start");
+    expect(lastText()).toContain("This is a family wishlist");
+    await press(E, "newfam");
+    expect(lastText()).toContain("“Emma's family” is created");
+    expect(await member(E)).toMatchObject({ lang: "en" });
+    await say(E, "Hat");
+    expect(lastText()).toContain("Added to the board");
+  });
+
 });

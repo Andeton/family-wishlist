@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useT } from "./lang";
 import { hash } from "@/lib/format";
 
 export type CloudNode = {
@@ -46,6 +47,7 @@ function wrap(t: string, max: number) {
 
 /** Вращаемое облако желаний на canvas. Тянем — крутится, нажимаем на фото — выбирается и доворачивается к зрителю. */
 export default function Cloud({ nodes, sel, onSelect }: { nodes: CloudNode[]; sel: string | null; onSelect: (id: string | null) => void }) {
+  const { T } = useT();
   const ref = useRef<HTMLCanvasElement>(null);
   const live = useRef({ nodes, sel, onSelect, focus: null as string | null });
 
@@ -185,5 +187,5 @@ export default function Cloud({ nodes, sel, onSelect }: { nodes: CloudNode[]; se
     return () => { cancelAnimationFrame(raf); ro.disconnect(); cv.removeEventListener("pointerdown", down); cv.removeEventListener("pointermove", move); cv.removeEventListener("pointerup", up); cv.removeEventListener("pointercancel", cancel); };
   }, []);
 
-  return <canvas ref={ref} className="cloud" aria-label="Облако желаний. Тот же набор доступен в режиме списка." />;
+  return <canvas ref={ref} className="cloud" aria-label={T.cloudAria} />;
 }

@@ -3,9 +3,11 @@
 import { type CSSProperties, useEffect, useState, useTransition } from "react";
 import { guestReserve } from "@/app/actions";
 import { fmtShort, hash, money } from "@/lib/format";
+import { type Lang, ui } from "@/lib/i18n";
 import type { GuestWish } from "@/lib/types";
 
-export default function GuestBoard({ token, wishes, color, allowReserve }: { token: string; wishes: GuestWish[]; color: string; allowReserve: boolean }) {
+export default function GuestBoard({ token, wishes, color, allowReserve, lang }: { token: string; wishes: GuestWish[]; color: string; allowReserve: boolean; lang: Lang }) {
+  const T = ui(lang);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -30,23 +32,23 @@ export default function GuestBoard({ token, wishes, color, allowReserve }: { tok
                 {w.image && <img src={w.image} alt="" loading="lazy" />}
                 <div className="hand">{w.title}</div>
                 <div className="foot">
-                  <span>{w.due ? "к " + fmtShort(w.due) : ""}</span>
+                  <span>{w.due ? T.by + fmtShort(w.due, lang) : ""}</span>
                   <span>{w.price !== null ? money(w.price) : ""}</span>
                 </div>
-                {w.url && <div className="gnote"><a href={w.url} target="_blank" rel="noopener noreferrer nofollow" style={{ color: "inherit" }}>{w.site ?? "ссылка"}</a></div>}
+                {w.url && <div className="gnote"><a href={w.url} target="_blank" rel="noopener noreferrer nofollow" style={{ color: "inherit" }}>{w.site ?? T.link}</a></div>}
                 {w.reservedHere ? (
-                  <div className="gnote">Отмечено по этой ссылке</div>
+                  <div className="gnote">{T.guest.marked}</div>
                 ) : !w.reserved && allowReserve ? (
                   <form className="gform" action={() => reserve(w.id)}>
-                    <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ваше имя" aria-label="Ваше имя" maxLength={60} required />
-                    <button disabled={pending}>Подарю</button>
+                    <input value={name} onChange={(e) => setName(e.target.value)} placeholder={T.guest.yourName} aria-label={T.guest.yourName} maxLength={60} required />
+                    <button disabled={pending}>{T.guest.give}</button>
                   </form>
                 ) : null}
               </div>
-              {w.reserved && <span className="stamp">занято</span>}
+              {w.reserved && <span className="stamp">{T.stampTaken}</span>}
             </div>
           ))}
-          {!wishes.length && <p className="hand" style={{ color: "#3a2a17" }}>Список пока пуст.</p>}
+          {!wishes.length && <p className="hand" style={{ color: "#3a2a17" }}>{T.guest.empty}</p>}
         </div>
       </div>
     </>
