@@ -6,31 +6,36 @@ import { useT } from "./lang";
 export type PetRect = { id: string; x: number; y: number; w: number; h: number };
 type Pt = { x: number; y: number };
 type Step =
-  | { kind: "walk"; u: number }
+  | { kind: "walk"; u: number; fast?: boolean }
+  | { kind: "do"; run: () => void }
+  | { kind: "sit" | "bark" | "flip" | "paw" | "spin"; ms: number }
   | { kind: "jump" | "fall"; card: string; u: number }
   | { kind: "climb"; card: string; u: number; via: "ladder" | "rope" }
   | { kind: "idle" | "sleep" | "happy" | "eat"; ms: number };
-type Act = "pat" | "treat" | "sleep" | "wake";
+type Trick = "sit" | "bark" | "flip" | "paw" | "spin" | "fetch";
+type Act = "pat" | "treat" | "sleep" | "wake" | Trick;
+const TRICKS: Trick[] = ["sit", "paw", "bark", "spin", "flip", "fetch"];
 
 const M = 16; // отступ от краёв карточки, чтобы не стоять на самом углу
 const SPEED = 46; // пикселей в секунду
 
 /**
  * Питомец доски: гуляет по верхним краям карточек, перепрыгивает на соседние, поднимается по лесенке
- * и спускается по верёвочке. Его можно взять и пересадить; по нажатию открывается меню.
+ * и спускается по верёвочке. Его можно взять и пересадить; по нажатию открывается меню,
+ * в нём же команды: сидеть, дай лапу, голос, кружись, сальто, апорт.
  * Положение привязано к карточке, поэтому при перетаскивании карточки он едет вместе с ней.
  */
 export default function Pet({ rects, onAdd }: { rects: RefObject<PetRect[]>; onAdd: () => void }) {
   const { T } = useT();
   const el = useRef<HTMLDivElement>(null);
   const prop = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<null | { side: "l" | "c" | "r"; below: boolean; asleep: boolean }>(null);
-  const [fx, setFx] = useState<{ key: number; kind: "hearts" | "cookie" } | null>(null);
+  const bone = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<null | { side: "l" | "c" | "r"; below: boolean; asleep: boolean; tricks?: boolean }>(null);
+  const [fx, setFx] = useState<{ key: number; kind: "hearts" | "cookie" | "bark" } | null>(null);
   const api = useRef<{ act: (a: Act) => void; down: (e: RPointerEvent) => void; move: (e: RPointerEvent) => void; up: (e: RPointerEvent) => void; resume: () => void } | null>(null);
 
   useEffect(() => {
     const node = el.current!, cork = node.parentElement!, wrap = node.closest<HTMLElement>(".boardwrap");
-    const still = matchMedia("(prefers-reduced-motion:reduce)").matches;
     const S = () => node.offsetWidth || 46;
     const s = { card: "", u: 0.5, dir: 1, pos: { x: 0, y: 0 } as Pt, plan: [] as Step[], step: null as Step | null, t0: 0, until: 0, from: { x: 0, y: 0 } as Pt, held: false, paused: false, mode: "idle" };
     const drag = { on: false, px: 0, py: 0, moved: false };
@@ -80,7 +85,6 @@ export default function Pet({ rects, onAdd }: { rects: RefObject<PetRect[]>; onA
     };
 
     const decide = (r: PetRect): Step[] => {
-      if (still) return [{ kind: "idle", ms: 4000 }];
       const v = view();
       if (r.y < v.top - 20 || r.y > v.bottom + 40) { relocate(); return s.plan; } // ушли со страницы прокруткой: перебираемся туда, где смотрят
       const k = Math.random();
@@ -97,7 +101,8 @@ export default function Pet({ rects, onAdd }: { rects: RefObject<PetRect[]>; onA
 
     const begin = (st: Step, now: number) => {
       s.step = st; s.t0 = now; s.from = { ...s.pos };
-      if (st.kind === "idle" || st.kind === "sleep" || st.kind === "happy" || st.kind === "eat") s.until = now + st.ms;
+      if (st.kind === "do") { st.run(); s.step = null; return; }
+      if ("ms" in st) s.until = now + st.ms;
       if (st.kind === "jump" || st.kind === "fall" || st.kind === "climb") {
         const b = find(st.card);
         if (!b) { s.step = null; s.plan = []; return; }
@@ -126,7 +131,7 @@ export default function Pet({ rects, onAdd }: { rects: RefObject<PetRect[]>; onA
         else if (st.kind === "walk") {
           const w = span(r), goal = st.u;
           if (w < 2 || Math.abs(goal - s.u) * w < 1) { s.u = w < 2 ? s.u : goal; s.step = null; }
-          else { s.dir = goal > s.u ? 1 : -1; s.u += (s.dir * SPEED * dt) / 1000 / w; if ((goal - s.u) * s.dir < 0) s.u = goal; mode = "walk"; }
+          else { mode = st.fast ? "run" : "walk"; s.dir = goal > s.u ? 1 : -1; s.u += (s.dir * SPEED * (st.fast ? 2.4 : 1) * dt) / 1000 / w; if ((goal - s.u) * s.dir < 0) s.u = goal; }
           s.pos = at(r, s.u);
         } else if (st.kind === "jump" || st.kind === "fall" || st.kind === "climb") {
           const b = find(st.card);
@@ -138,8 +143,10 @@ export default function Pet({ rects, onAdd }: { rects: RefObject<PetRect[]>; onA
             else { const d = Math.hypot(to.x - s.from.x, to.y - s.from.y); s.pos = { x: s.from.x + (to.x - s.from.x) * p, y: s.from.y + (to.y - s.from.y) * p - Math.sin(Math.PI * p) * (34 + d * 0.22) }; mode = "jump"; }
             if (p >= 1) { s.card = st.card; s.u = st.u; s.step = null; showProp(null); if (st.kind === "fall") s.plan.unshift({ kind: "happy", ms: 600 }); }
           }
-        } else {
+        } else if (st.kind !== "do") {
           s.pos = at(r, s.u); mode = st.kind;
+          // сальто: подпрыгивает, пока крутится
+          if (st.kind === "flip") { const p = Math.min(1, (now - s.t0) / (s.until - s.t0)); s.pos = { x: s.pos.x, y: s.pos.y - Math.sin(Math.PI * p) * S() * 0.95 }; }
           if (now >= s.until) s.step = null;
         }
       }
@@ -158,8 +165,32 @@ export default function Pet({ rects, onAdd }: { rects: RefObject<PetRect[]>; onA
         s.paused = false; showProp(null);
         if (a === "pat") { s.plan = [{ kind: "happy", ms: 1500 }]; setFx({ key: Date.now(), kind: "hearts" }); }
         if (a === "treat") { s.plan = [{ kind: "eat", ms: 1700 }, { kind: "happy", ms: 1000 }]; setFx({ key: Date.now(), kind: "cookie" }); }
+        if (bone.current) bone.current.dataset.on = "";
+        node.dataset.bone = "";
         if (a === "sleep") s.plan = [{ kind: "sleep", ms: 20000 }];
         if (a === "wake") s.plan = [{ kind: "happy", ms: 900 }];
+        if (a === "sit") s.plan = [{ kind: "sit", ms: 3200 }, { kind: "happy", ms: 700 }];
+        if (a === "paw") s.plan = [{ kind: "sit", ms: 500 }, { kind: "paw", ms: 2200 }, { kind: "happy", ms: 700 }];
+        if (a === "bark") s.plan = [{ kind: "do", run: () => setFx({ key: Date.now(), kind: "bark" }) }, { kind: "bark", ms: 1500 }];
+        if (a === "spin") s.plan = [{ kind: "spin", ms: 1400 }, { kind: "happy", ms: 700 }];
+        if (a === "flip") s.plan = [{ kind: "sit", ms: 350 }, { kind: "flip", ms: 850 }, { kind: "happy", ms: 800 }];
+        if (a === "fetch") {
+          // косточка летит на дальний край карточки; пёс бежит за ней, приносит обратно и радуется
+          const r = find(s.card), b = bone.current;
+          if (r && b) {
+            const home = s.u, far = s.u < 0.5 ? 1 : 0, from = at(r, home), to = at(r, far);
+            b.style.transition = "none"; b.style.left = from.x + "px"; b.style.top = from.y - S() * 0.9 + "px"; b.dataset.on = "fly";
+            void b.offsetWidth; // новое место должно примениться до начала полёта
+            b.style.transition = ""; b.style.left = to.x + "px"; b.style.top = to.y - 9 + "px";
+            s.plan = [
+              { kind: "idle", ms: 650 }, { kind: "walk", u: far, fast: true },
+              { kind: "do", run: () => { b.dataset.on = ""; node.dataset.bone = "1"; } }, { kind: "idle", ms: 250 },
+              { kind: "walk", u: home, fast: true },
+              { kind: "do", run: () => { node.dataset.bone = ""; const q = find(s.card); if (q) { const d = at(q, s.u); b.style.transition = "none"; b.style.left = d.x + s.dir * S() * 0.55 + "px"; b.style.top = d.y - 9 + "px"; b.dataset.on = "lie"; setTimeout(() => { b.dataset.on = ""; }, 2600); } } },
+              { kind: "happy", ms: 1400 },
+            ];
+          }
+        }
         if (s.step && (s.step.kind === "jump" || s.step.kind === "climb" || s.step.kind === "fall")) return; // закончит движение и займётся
         s.step = null;
       },
@@ -203,6 +234,7 @@ export default function Pet({ rects, onAdd }: { rects: RefObject<PetRect[]>; onA
   return (
     <>
       <div ref={prop} className="petprop" aria-hidden />
+      <div ref={bone} className="petbone" aria-hidden>🦴</div>
       <div
         ref={el}
         className="pet"
@@ -236,21 +268,34 @@ export default function Pet({ rects, onAdd }: { rects: RefObject<PetRect[]>; onA
                 <g className="p-open"><ellipse cx="17.6" cy="21.4" rx="1.8" ry="2.3" /><ellipse cx="30.4" cy="21.4" rx="1.8" ry="2.3" /></g>
                 <g className="p-shut"><path d="M15.3 21.8q2.3 2 4.6 0" /><path d="M28.1 21.8q2.3 2 4.6 0" /></g>
                 <path className="p-mouth" d="M21.7 24.8q1.150 1.5 2.3 0 1.150 1.5 2.3 0" />
+                <ellipse className="p-pawup" cx="37.5" cy="31.5" rx="3.4" ry="4.2" />
+                <ellipse className="p-woof" cx="24" cy="26.6" rx="2.4" ry="2.6" />
+                <text className="p-carry" x="24" y="30.5" textAnchor="middle">🦴</text>
               </g>
             </g>
           </svg>
         </button>
         {fx && (
           <span key={fx.key} className={"petfx " + fx.kind} aria-hidden onAnimationEnd={(e) => { if (e.target === e.currentTarget) setFx(null); }}>
-            {fx.kind === "hearts" ? <><i>♥</i><i>♥</i><i>♥</i></> : <i>🍪</i>}
+            {fx.kind === "hearts" ? <><i>♥</i><i>♥</i><i>♥</i></> : fx.kind === "bark" ? <><i>{T.pet.woof}</i><i>{T.pet.woof}</i><i>{T.pet.woof}</i></> : <i>🍪</i>}
           </span>
         )}
         {menu && (
           <div className={"petmenu " + menu.side + (menu.below ? " below" : "")} role="menu">
-            <button role="menuitem" className="main" onClick={() => { close(); onAdd(); }}>{T.pet.add}</button>
-            <button role="menuitem" onClick={() => act("pat")}>{T.pet.pat}</button>
-            <button role="menuitem" onClick={() => act("treat")}>{T.pet.treat}</button>
-            <button role="menuitem" onClick={() => act(menu.asleep ? "wake" : "sleep")}>{menu.asleep ? T.pet.wake : T.pet.sleep}</button>
+            {menu.tricks ? (
+              <>
+                <button role="menuitem" className="back" onClick={() => setMenu({ ...menu, tricks: false })}>{T.pet.back}</button>
+                <div className="tricks">{TRICKS.map((k) => <button key={k} role="menuitem" onClick={() => act(k)}>{T.pet.tricks[k]}</button>)}</div>
+              </>
+            ) : (
+              <>
+                <button role="menuitem" className="main" onClick={() => { close(); onAdd(); }}>{T.pet.add}</button>
+                <button role="menuitem" onClick={() => setMenu({ ...menu, tricks: true })}>{T.pet.commands}</button>
+                <button role="menuitem" onClick={() => act("pat")}>{T.pet.pat}</button>
+                <button role="menuitem" onClick={() => act("treat")}>{T.pet.treat}</button>
+                <button role="menuitem" onClick={() => act(menu.asleep ? "wake" : "sleep")}>{menu.asleep ? T.pet.wake : T.pet.sleep}</button>
+              </>
+            )}
           </div>
         )}
       </div>

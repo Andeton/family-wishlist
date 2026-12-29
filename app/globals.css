@@ -524,6 +524,45 @@ body.scroll{overflow:auto}
 .pet[data-mode="sleep"] .p-flip{transform:translateY(4px) scale(1.04,.92)}
 .pet[data-mode="sleep"][data-dir="l"] .p-flip{transform:translateY(4px) scale(-1.04,.92)}
 .pet[data-mode="sleep"]::after{content:"z z";position:absolute;right:-8px;top:-10px;font:800 11px var(--f-ui);color:#86bfd9;letter-spacing:2px;animation:p-zzz 2.4s ease-in-out infinite}
+/* команды */
+.p-woof{fill:#8a4a52;display:none}
+.p-carry{display:none;font-size:11px}
+.pet[data-bone="1"] .p-carry{display:block}
+.pet[data-bone="1"] .p-mouth{display:none}
+.pet[data-mode="run"] .p-bob{animation:p-step .2s ease-in-out infinite}
+.pet[data-mode="run"] .p-leg1{animation:p-leg .2s ease-in-out infinite}
+.pet[data-mode="run"] .p-leg2{animation:p-leg .2s ease-in-out infinite reverse}
+.pet[data-mode="run"] .p-ear{translate:0 -2px}
+.pet[data-mode="sit"] .p-bob,.pet[data-mode="paw"] .p-bob{transform:translateY(4.5px);animation:none}
+.pet[data-mode="sit"] .p-arm{transform:translateY(3px)}
+.pet[data-mode="paw"] .p-arm1{transform:translateY(3px)}
+.pet[data-mode="sit"] .p-leg1,.pet[data-mode="paw"] .p-leg1{transform:translate(-6px,-.5px) scaleX(1.35)}
+.pet[data-mode="sit"] .p-leg2,.pet[data-mode="paw"] .p-leg2{transform:translate(6px,-.5px) scaleX(1.35)}
+.pet[data-mode="sit"] .p-tail,.pet[data-mode="paw"] .p-tail,.pet[data-mode="bark"] .p-tail,.pet[data-mode="run"] .p-tail{animation:p-wag .28s ease-in-out infinite}
+.p-pawup{display:none;fill:#fff;stroke:#cfae93;stroke-width:1.5}
+.pet[data-mode="paw"] .p-arm2{display:none}
+.pet[data-mode="paw"] .p-pawup{display:block;transform-box:fill-box;transform-origin:30% 100%;animation:p-paw .5s ease-in-out infinite}
+.pet[data-mode="bark"] .p-bob{animation:p-bark .5s ease-in-out infinite;transform-origin:24px 44px}
+.pet[data-mode="bark"] .p-mouth{display:none}
+.pet[data-mode="bark"] .p-woof{display:block;transform-box:fill-box;transform-origin:center top;animation:p-yap .5s ease-in-out infinite}
+.pet[data-mode="bark"] .p-ear{translate:0 -2.5px}
+.pet[data-mode="spin"] svg{animation:p-twirl .7s linear infinite}
+.pet[data-mode="flip"] svg{animation:p-somersault .85s cubic-bezier(.4,0,.6,1) 1}
+.pet[data-mode="flip"] .p-leg,.pet[data-mode="flip"] .p-arm{transform:translateY(-3px)}
+@keyframes p-paw{0%,100%{transform:rotate(-16deg)}50%{transform:translateY(-2.5px) rotate(22deg)}}
+@keyframes p-bark{0%,100%{transform:translateY(0)}30%{transform:translateY(-4px) rotate(-5deg)}60%{transform:translateY(0) scale(1.03,.97)}}
+@keyframes p-yap{0%,55%,100%{transform:scaleY(.25)}25%{transform:scaleY(1.15)}}
+@keyframes p-twirl{0%{transform:scaleX(1)}25%{transform:scaleX(.08)}50%{transform:scaleX(-1)}75%{transform:scaleX(.08)}100%{transform:scaleX(1)}}
+@keyframes p-somersault{to{transform:rotate(360deg)}}
+.petbone{position:absolute;z-index:999;font:400 17px/1 system-ui,sans-serif;margin:-9px 0 0 -9px;pointer-events:none;opacity:0;transition:left .6s cubic-bezier(.2,.7,.4,1),top .6s cubic-bezier(.5,-0.6,.7,1),opacity .15s}
+.petbone[data-on="fly"]{opacity:1;animation:p-bonespin .6s linear}
+.petbone[data-on="lie"]{opacity:1}
+@keyframes p-bonespin{to{rotate:540deg}}
+.petfx.bark i{font:800 12px/1 var(--f-ui);color:#e2789c;white-space:nowrap;left:8px}
+.petfx.bark i:nth-child(2){left:-44px;animation-delay:.45s;font-size:11px}
+.petfx.bark i:nth-child(3){left:14px;animation-delay:.9s;font-size:13px}
+.petmenu .tricks{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.petmenu .back{color:var(--mute);font-weight:600}
 @keyframes p-blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
 @keyframes p-wag{50%{transform:rotate(-9deg)}}
 @keyframes p-breathe{50%{transform:translateY(.7px) scale(1.012,.985)}}
@@ -558,7 +597,7 @@ body.scroll{overflow:auto}
 .petmenu button.main{background:var(--rose,var(--lamp));font-weight:700}
 @keyframes p-pop{from{opacity:0;scale:.9}}
 @media (max-width:700px){.pet{width:48px;height:48px}}
-@media (prefers-reduced-motion:reduce){.pet *,.pet::after,[data-theme="cute"] .app::before{animation:none!important}}
+@media (prefers-reduced-motion:reduce){[data-theme="cute"] .app::before{animation:none!important}} /* питомца включают сами, он двигается всегда */
 /* ---- Питомец: трёхмерный, живёт поверх всего окна ---- */
 .pet3{position:fixed;left:0;top:0;width:150px;height:150px;z-index:46;pointer-events:none;will-change:transform}
 .pet3 canvas{display:block;width:150px;height:150px}
