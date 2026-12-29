@@ -12,7 +12,13 @@ export type Member = {
   role: "admin" | "adult" | "child";
   color: string;
   birthday: string | null;
+  /** Сохранённые оттенки для карточек; приходит только для самого зрителя. */
+  palette?: string[];
 };
+
+/** Базовая палитра карточек. */
+export const CARD_COLORS = ["#e98b6f", "#f2b861", "#f4dd6b", "#9fd47f", "#6fcfc0", "#7fb4ee", "#a995f0", "#e58fc8", "#f5a3b5", "#c9b8a4"];
+export const isHex = (c: unknown): c is string => typeof c === "string" && /^#[0-9a-f]{6}$/.test(c);
 
 export type WishKind = "thing" | "experience" | "goal";
 
@@ -25,6 +31,8 @@ export type Place = { x: number; y: number; w: number; t: number };
 export type Wish = {
   id: string;
   board: Partial<Record<Layout, Place>>;
+  /** Свой цвет карточки; null: цвет владельца. */
+  color: string | null;
   ownerId: string | null; // null: общее желание семьи
   kind: WishKind;
   title: string;

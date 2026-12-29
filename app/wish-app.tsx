@@ -1,9 +1,9 @@
 "use client";
 
-import { type CSSProperties, type ReactNode, useEffect, useState, useSyncExternalStore, useTransition } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { ui } from "@/lib/i18n";
 import { fmtDate, fmtShort, money, relDays } from "@/lib/format";
-import { type ActionResult, type GuestLink, type Member, THEME_BAR, THEMES, type Theme, type Wish } from "@/lib/types";
+import { type ActionResult, CARD_COLORS, type GuestLink, isHex, type Member, THEME_BAR, THEMES, type Theme, type Wish } from "@/lib/types";
 import * as act from "./actions";
 import Board from "./board";
 import Pet from "./pet";
@@ -163,14 +163,14 @@ export default function WishApp({ me, members, wishes, links, today }: { me: Mem
         {view === "board" && (
           <Board
             wishes={shown}
-            color={(w) => owner(w).color}
+            color={(w) => w.color ?? owner(w).color}
             onOpen={setSel}
             run={run}
             pet={theme === "cute" && petKind === "flat" ? () => setModal("add") : undefined}
             card={(w) => (
               <>
                 <i className={w.kind === "experience" && w.image ? "washi" : "head"} />
-                <Paper w={w} color={owner(w).color} foot={<><span>{owner(w).name}{w.due ? " · " + T.by + fmtShort(w.due, lang) : ""}</span><span>{w.price ? money(w.price) : ""}</span></>} />
+                <Paper w={w} color={w.color ?? owner(w).color} foot={<><span>{owner(w).name}{w.due ? " · " + T.by + fmtShort(w.due, lang) : ""}</span><span>{w.price ? money(w.price) : ""}</span></>} />
                 {taken(w) && <span className="stamp">{status(w).c === "mine" ? T.stampMine : T.stampTaken}</span>}
               </>
             )}
@@ -203,7 +203,7 @@ export default function WishApp({ me, members, wishes, links, today }: { me: Mem
         )}
       </section>
 
-      {selected && <Detail w={selected} me={me} owner={owner(selected)} byId={byId} today={today} pending={pending} run={run} close={() => setSel(null)} />}
+      {selected && <Detail key={selected.id} w={selected} me={me} owner={owner(selected)} byId={byId} today={today} pending={pending} run={run} close={() => setSel(null)} />}
 
       <nav className="mtabs" aria-label={T.viewAria}>
         {VIEWS.slice(0, 2).map(viewBtn)}
@@ -228,6 +228,47 @@ function compare(sort: Sort, a: Wish, b: Wish) {
 }
 
 /** Бумажная карточка: полароид, если есть фото, иначе стикер цвета владельца. */
+/**
+ * Цвет карточки: базовая палитра, свои сохранённые оттенки и системный выбор любого цвета
+ * (на телефоне это круг и ползунки). Пока цвет не выбран, карточка красится в цвет владельца.
+ */
+function CardColor({ value, fallback, saved, preview, pick, save }: {
+  value: string | null; fallback: string; saved: string[];
+  preview: (c: string | null) => void; pick: (c: string | null) => void; save: (list: string[]) => void;
+}) {
+  const { T } = useT();
+  const [cur, setCur] = useState(value);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const choose = (c: string | null, wait = 0) => {
+    setCur(c); preview(c);
+    if (timer.current) clearTimeout(timer.current);
+    // системный выбор цвета шлёт значение на каждое движение: сохраняем, когда рука остановилась
+    timer.current = setTimeout(() => pick(c), wait);
+  };
+  const known = cur === null || CARD_COLORS.includes(cur) || saved.includes(cur);
+  const dot = (c: string) => (
+    <button key={c} type="button" role="radio" aria-checked={cur === c} aria-label={c} style={{ background: c }} onClick={() => choose(c)} />
+  );
+  return (
+    <div className="sec">
+      <h3>{T.cardColor}</h3>
+      <div className="swatches" role="radiogroup" aria-label={T.cardColor}>
+        {CARD_COLORS.map(dot)}
+        <label className="any" title={T.anyShade} style={cur && !known ? { background: cur } : undefined} data-on={cur && !known ? "1" : undefined}>
+          <input type="color" aria-label={T.anyShade} value={isHex(cur) ? cur : isHex(fallback) ? fallback : "#f2b861"} onChange={(e) => choose(e.target.value.toLowerCase(), 450)} />
+        </label>
+      </div>
+      {saved.length > 0 && <><span className="small">{T.myShades}</span><div className="swatches" role="radiogroup" aria-label={T.myShades}>{saved.map(dot)}</div></>}
+      <div className="btns">
+        {cur && !known && <button className="btn" onClick={() => save([cur, ...saved].slice(0, 12))}>{T.saveShade}</button>}
+        {cur && saved.includes(cur) && <button className="btn" onClick={() => save(saved.filter((c) => c !== cur))}>{T.dropShade}</button>}
+        {cur !== null && <button className="btn" onClick={() => choose(null)}>{T.ownerColor}</button>}
+      </div>
+    </div>
+  );
+}
+
 function Paper({ w, color, foot }: { w: Wish; color: string; foot?: ReactNode }) {
   const boxes = w.goal && !w.done && foot ? (
     <div className="boxes">{Array.from({ length: w.goal.target }, (_, i) => <i key={i} className={i < w.goal!.current ? "on" : ""} />)}</div>
@@ -250,6 +291,7 @@ function Detail({ w, me, owner, byId, today, pending, run, close }: {
   const fam = !w.ownerId;
   const canEdit = w.isMine || fam;
   const send = () => { const t = note.trim(); if (t) { run(() => act.addComment(w.id, t)); setNote(""); } };
+  const [tint, setTint] = useState<string | null>(null); // цвет, который выбирают прямо сейчас
 
   return (
     <aside className="detail">
@@ -257,7 +299,7 @@ function Detail({ w, me, owner, byId, today, pending, run, close }: {
         <span><span className="dot" />{owner.name} · {T.kind[w.kind]}</span>
         <button className="x" onClick={close} aria-label={T.close}>×</button>
       </div>
-      <Paper w={w} color={owner.color} />
+      <Paper w={w} color={tint ?? w.color ?? owner.color} />
       {w.description && <p>{w.description}</p>}
       <dl className="facts">
         <dt>{T.col.added}</dt><dd>{fmtDate(w.added, lang)}</dd>
@@ -265,6 +307,8 @@ function Detail({ w, me, owner, byId, today, pending, run, close }: {
         {w.price !== null && <><dt>{T.col.price}</dt><dd>{money(w.price)}</dd></>}
         {w.url && <><dt>{T.from}</dt><dd><a href={w.url} target="_blank" rel="noopener noreferrer nofollow">{w.site ?? T.link}</a></dd></>}
       </dl>
+
+      {!w.done && <CardColor key={w.id} value={w.color} fallback={owner.color} saved={me.palette ?? []} preview={setTint} pick={(c) => run(() => act.setWishColor(w.id, c))} save={(list) => run(() => act.savePalette(list))} />}
 
       {w.done && <div className="sec"><h3>{T.st.done}</h3><span className="small">{T.doneText}</span></div>}
 

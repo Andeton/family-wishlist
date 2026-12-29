@@ -13,12 +13,12 @@ export function imageSrc(id: string, path: string | null) {
 
 export async function getMember(id: string): Promise<(Member & { familyId: string; familyName: string }) | null> {
   const rows = await db()`
-    select m.id, m.name, m.role, m.color, m.lang, m.theme, m.birthday::text, m.family_id, f.name as family_name
+    select m.id, m.name, m.role, m.color, m.lang, m.theme, m.palette, m.birthday::text, m.family_id, f.name as family_name
       from members m join families f on f.id = m.family_id
      where m.id = ${id}`;
   const r = rows[0];
   return r
-    ? { id: r.id, name: r.name, role: r.role, color: r.color, lang: asLang(r.lang), theme: asTheme(r.theme), birthday: r.birthday, familyId: r.family_id, familyName: r.family_name }
+    ? { id: r.id, name: r.name, role: r.role, color: r.color, lang: asLang(r.lang), theme: asTheme(r.theme), birthday: r.birthday, palette: r.palette ?? [], familyId: r.family_id, familyName: r.family_name }
     : null;
 }
 
@@ -37,13 +37,15 @@ export async function getWishes(viewerId: string): Promise<Wish[]> {
           from wishes_for_viewer(${viewerId}) w order by w.created_at`,
     sql`select * from comments_for_viewer(${viewerId})`,
     sql`select * from contributions_for_viewer(${viewerId})`,
-    sql`select id, board from wishes
-         where family_id = (select family_id from members where id = ${viewerId}) and board <> '{}'`,
+    sql`select id, board, color from wishes
+         where family_id = (select family_id from members where id = ${viewerId}) and (board <> '{}' or color is not null)`,
   ]);
   const board = new Map(boards.map((b) => [b.id, b.board]));
+  const colors = new Map(boards.map((b) => [b.id, b.color as string | null]));
   return wishes.map((w) => ({
     id: w.id,
     board: board.get(w.id) ?? {},
+    color: colors.get(w.id) ?? null,
     ownerId: w.owner_id,
     kind: w.kind,
     title: w.title,

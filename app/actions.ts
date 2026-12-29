@@ -9,7 +9,7 @@ import { getMember } from "@/lib/data";
 import { safeUrl } from "@/lib/format";
 import { endSession, sessionMemberId, startSession } from "@/lib/session";
 import { hashToken, newToken } from "@/lib/tokens";
-import { type ActionResult, asTheme } from "@/lib/types";
+import { type ActionResult, asTheme, isHex } from "@/lib/types";
 
 /** Сообщение для кода ошибки базы на языке человека. */
 const message = (lang: Lang, code: string) => (ui(lang).err as Record<string, string>)[code] ?? ui(lang).err.forbidden;
@@ -75,6 +75,19 @@ export async function placeWish(id: string, layout: string, x: number, y: number
 export async function setTheme(theme: string) {
   const value = asTheme(theme);
   return run(null, (me) => db()`update members set theme = ${value} where id = ${me}`);
+}
+
+/** Цвет карточки; null возвращает цвет владельца. */
+export async function setWishColor(id: string, color: string | null) {
+  const value = color === null ? null : String(color).toLowerCase();
+  if (value !== null && !isHex(value)) return { ok: false, error: ui(await myLang()).err.forbidden } as const;
+  return run(id, (me) => db()`select set_wish_color(${me}, ${id}, ${value})`);
+}
+
+/** Личная палитра сохранённых оттенков. */
+export async function savePalette(colors: string[]) {
+  const value = [...new Set((Array.isArray(colors) ? colors : []).map((c) => String(c).toLowerCase()).filter(isHex))].slice(0, 12);
+  return run(null, (me) => db()`update members set palette = ${value} where id = ${me}`);
 }
 
 export const resetBoard = async (layout: string) => run(null, (me) => db()`select reset_board(${me}, ${String(layout)})`);
