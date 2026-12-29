@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="cork">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Доска желаний семьи</title>
+<meta name="claude:search" content="Прототип семейного вишлиста. Желания показаны тремя способами: пробковая доска с полароидами, стикерами и кнопками, вращаемое облако из круглых фотографий и список с датами. Можно открыть желание, тайно забронировать подарок, скинуться, добавить желание как в чате с ботом и переключить, от чьего имени смотреть. Wishlist, список подарков, доска желаний, vision board.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Golos+Text:wght@400;500;600&family=PT+Mono&display=swap" rel="stylesheet">
+<style>
+/* Тема «Пробковая доска»: вся выразительность в самой доске и фотографиях, интерфейс вокруг тихий и тёмный.
+   Сверху узкая панель (режимы, семья, добавить), ниже сцена, справа карточка желания.
+   Темы переключаются атрибутом data-theme на <html>; пока готова одна. */
+:root[data-theme="cork"]{
+  color-scheme:dark;
+  --bg:#14110e; --panel:#1d1915; --panel-2:#2a231b; --line:rgba(255,236,210,.13);
+  --ink:#f3ebdd; --mute:#a59a8c; --lamp:#f2b861; --paper:#fbf8f1; --pen:#26211c; --stamp:#c23a2c;
+  --f-ui:"Golos Text",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-hand:"Caveat","Golos Text",cursive;
+  --f-mono:"PT Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.45 var(--f-ui);overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
+h1,h2,h3,p,dl,dd{margin:0}
+[hidden]{display:none!important}
+img{display:block;max-width:100%}
+.app{height:100%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}
+.app.has-detail{grid-template-columns:minmax(0,1fr) 400px}
+.bar,.sub{grid-column:1/-1}
+
+/* верхняя панель */
+.bar{display:flex;align-items:center;gap:18px;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{font:700 26px/1 var(--f-hand);color:var(--lamp);white-space:nowrap}
+.views{display:flex;gap:2px;background:var(--bg);border-radius:9px;padding:3px}
+.views button{padding:6px 14px;border-radius:7px;font-size:14px;color:var(--mute)}
+.views button[aria-pressed="true"]{background:var(--panel-2);color:var(--ink)}
+.who{display:flex;align-items:center;gap:7px;margin-left:auto}
+.av{width:34px;height:34px;border-radius:50%;background:var(--c);color:#1b1612;font:600 14px/34px var(--f-ui);text-align:center;opacity:.5;flex:none;transition:opacity .15s}
+.av:hover{opacity:.85}
+.av[aria-pressed="true"]{opacity:1;box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--c)}
+.av.all{width:auto;padding:0 12px;border-radius:17px;background:var(--panel-2);color:var(--ink);font-weight:500;font-size:13px}
+.av.all[aria-pressed="true"]{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--mute)}
+.btn{border:1px solid var(--line);border-radius:9px;padding:8px 14px;font-size:14px;text-align:center;white-space:nowrap}
+.btn:hover{border-color:var(--mute)}
+.btn.solid{background:var(--lamp);border-color:var(--lamp);color:#241a08;font-weight:600}
+.btn.solid:hover{filter:brightness(1.06)}
+.sub{display:flex;align-items:baseline;gap:8px 22px;padding:12px 20px 10px;flex-wrap:wrap}
+.sub h1{font:600 18px/1.2 var(--f-ui)}
+.sub .cnt{color:var(--mute);font-size:13px;margin-right:auto}
+.tabs-t{display:flex;gap:4px 16px;flex-wrap:wrap}
+.tab{font-size:13.5px;color:var(--mute);padding:2px 0;border-bottom:1.5px solid transparent;white-space:nowrap}
+.tab:hover{color:var(--ink)}
+.tab[aria-pressed="true"]{color:var(--ink);border-bottom-color:var(--lamp)}
+
+.stage{position:relative;min-height:0;min-width:0;grid-row:3;grid-column:1}
+.stage>div,.stage>canvas{position:absolute;inset:0}
+#cloud{width:100%;height:100%;touch-action:none;cursor:grab;display:block;background:radial-gradient(ellipse 60% 55% at 50% 48%,rgba(242,184,97,.10),transparent 70%)}
+#cloud.grabbing{cursor:grabbing}
+.stage>.hint{inset:auto auto 12px 20px;color:var(--mute);font-size:12.5px;pointer-events:none}
+
+/* доска */
+.boardwrap{overflow:auto;padding:4px 20px 20px}
+.frame{min-height:100%;padding:13px;border-radius:5px;background:linear-gradient(135deg,#6b4526,#3d2614 45%,#5a3a1f 70%,#2e1c0e);box-shadow:0 20px 50px rgba(0,0,0,.6),inset 0 0 0 1px rgba(255,220,170,.14)}
+.cork{min-height:calc(100vh - 190px);padding:40px 34px 14px;columns:200px;column-gap:34px;position:relative;
+  background:radial-gradient(ellipse 75% 60% at 28% 0%,rgba(255,224,170,.30),transparent 65%),radial-gradient(ellipse at 50% 50%,transparent 55%,rgba(30,14,2,.5)),url(cork.jpg) 0 0/420px;
+  box-shadow:inset 0 3px 14px rgba(0,0,0,.65)}
+.pin{break-inside:avoid;margin:0 0 38px;display:block;width:100%;position:relative;transform:rotate(var(--r));transition:transform .16s;color:var(--pen)}
+.pin:hover{transform:rotate(0) translateY(-3px);z-index:2}
+.head{position:absolute;top:-9px;left:calc(50% - 9px);width:18px;height:18px;border-radius:50%;z-index:2;
+  background:radial-gradient(circle at 34% 30%,#fff 0 9%,var(--c) 30%,color-mix(in srgb,var(--c) 45%,#000) 100%);box-shadow:3px 6px 5px rgba(0,0,0,.45)}
+.washi{position:absolute;top:-12px;left:calc(50% - 38px);width:76px;height:24px;transform:rotate(-4deg);z-index:2;opacity:.88;
+  background:repeating-linear-gradient(45deg,var(--c) 0 6px,color-mix(in srgb,var(--c) 70%,#fff) 6px 12px);box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.pola{background:var(--paper);padding:9px 9px 10px;box-shadow:0 1px 1px rgba(0,0,0,.3),0 14px 20px -6px rgba(0,0,0,.55)}
+.pola img{width:100%;aspect-ratio:1;object-fit:cover;filter:contrast(1.04) saturate(.95)}
+.hand{font:700 22px/1.05 var(--f-hand);overflow-wrap:anywhere}
+.pola .hand{margin-top:9px}
+.foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 8px;white-space:nowrap;font:400 10.5px var(--f-mono);color:#7a7268;margin-top:7px}
+.sticky{aspect-ratio:1/.92;padding:26px 16px 12px;display:flex;flex-direction:column;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 42%,#fff7b5),color-mix(in srgb,var(--c) 58%,#ffe98a));
+  box-shadow:0 1px 1px rgba(0,0,0,.25),4px 16px 16px -8px rgba(0,0,0,.6);border-bottom-right-radius:22px 6px}
+.sticky .hand{font-size:25px;flex:1}
+.sticky .foot{color:#5c5348}
+.boxes{display:flex;flex-wrap:wrap;gap:3px;margin-top:8px}
+.boxes i{width:12px;height:12px;border:1.5px solid var(--pen);border-radius:2px}
+.boxes i.on{background:var(--pen)}
+.stamp{position:absolute;right:2px;top:34%;transform:rotate(-12deg);border:2.5px solid var(--stamp);color:var(--stamp);font:600 12px var(--f-ui);letter-spacing:.14em;text-transform:uppercase;padding:2px 8px;border-radius:3px;background:rgba(251,248,241,.78);z-index:1}
+
+/* список */
+.listwrap{overflow:auto;padding:0 20px 24px;container-type:inline-size}
+.sortbar{display:flex;align-items:center;gap:4px 16px;padding:2px 0 10px;color:var(--mute);font-size:13px;flex-wrap:wrap}
+.row,.rhead{display:grid;grid-template-columns:52px minmax(0,2.4fr) 110px 110px 132px 100px 160px;column-gap:14px;align-items:center}
+.rhead{padding:8px 10px;font-size:12px;color:var(--mute);border-bottom:1px solid var(--line)}
+.row{padding:9px 10px;border-bottom:1px solid var(--line);width:100%;border-radius:8px}
+.row:hover{background:var(--panel)}
+.row[aria-current="true"]{background:var(--panel-2)}
+.th{width:52px;height:52px;border-radius:6px;object-fit:cover}
+.th.note{background:color-mix(in srgb,var(--c) 50%,#fff3a0);display:grid;place-items:center;font:700 26px var(--f-hand);color:var(--pen);transform:rotate(-3deg)}
+.ttl{font-weight:500;font-size:15.5px;display:block;overflow-wrap:anywhere}
+.row.done{opacity:.5}
+.small{font-size:12.5px;color:var(--mute);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}
+.num{font:400 13px/1.4 var(--f-mono)}
+.num small{display:block;color:var(--mute);font-size:11px}
+.r{text-align:right}
+.st{font-size:13px;white-space:nowrap;display:flex;align-items:center;gap:7px}
+.st::before{content:"";width:8px;height:8px;border-radius:50%;border:1.5px solid var(--mute);flex:none}
+.st.free{color:var(--mute)}
+.st.taken::before,.st.mine::before{background:var(--lamp);border-color:var(--lamp)}
+.st.mine{color:var(--lamp);font-weight:600}
+.st.goal::before{border-radius:2px;border-color:var(--ink)}
+.lbl{display:none}
+@container (max-width:900px){.listwrap .c-kind,.listwrap .c-add{display:none}.listwrap .row,.listwrap .rhead{grid-template-columns:52px minmax(0,1fr) 124px 96px 150px}}
+
+/* карточка желания */
+.detail{border-left:1px solid var(--line);background:var(--panel);overflow:auto;padding:16px 22px 28px;display:flex;flex-direction:column;gap:16px;grid-row:3;grid-column:2}
+.detail>*{flex:none}
+.dhead{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:var(--mute)}
+.dhead span{display:flex;align-items:center;gap:8px}
+.x{font-size:24px;line-height:1;width:34px;height:34px;text-align:center;color:var(--mute);border-radius:8px}
+.x:hover{color:var(--ink);background:var(--panel-2)}
+.detail .pola,.detail .sticky{align-self:center;width:min(300px,86%);transform:rotate(-1.6deg);color:var(--pen);margin:6px 0 2px}
+.detail .pola .hand{font-size:27px}
+.detail .sticky .hand{font-size:31px}
+.detail>p{color:#d6cdbf}
+.facts{display:grid;grid-template-columns:auto 1fr;border-top:1px solid var(--line)}
+.facts>*{padding:8px 0;border-bottom:1px solid var(--line)}
+.facts dt{color:var(--mute);font-size:13px}
+.facts dd{text-align:right;font:400 13.5px var(--f-mono)}
+.facts dd small{color:var(--mute);margin-left:8px}
+.sec{background:var(--bg);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.sec h3{font:600 15px/1.3 var(--f-ui)}
+.sec .small{font-size:13.5px;display:block}
+.meter{height:6px;border-radius:3px;background:var(--panel-2);overflow:hidden}
+.meter i{display:block;height:100%;width:var(--w);background:var(--c,var(--lamp));border-radius:3px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.btns .btn{flex:1}
+.note{font-size:14px}
+.note b{font-weight:600;color:var(--c)}
+.inrow{display:flex;gap:8px}
+select,.field{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:8px 10px;width:100%}
+.inrow .field{flex:1;min-width:0}
+
+/* окна */
+.mtabs,.mwho{display:none}
+.shade{position:fixed;inset:0;background:rgba(8,6,4,.7);display:grid;place-items:center;padding:16px;z-index:30}
+.modal{width:min(460px,100%);max-height:100%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:14px}
+.modal h2{font:600 18px/1.3 var(--f-ui)}
+.modal>p,.modal label.cap{color:var(--mute);font-size:13.5px}
+.mem{display:flex;align-items:center;gap:12px;padding:8px;border-radius:10px;width:100%}
+.mem:hover,.mem[aria-pressed="true"]{background:var(--panel-2)}
+.mem .av{opacity:1;box-shadow:none}
+.mem b{font-weight:500;flex:1}
+.mem b small{display:block;color:var(--mute);font-weight:400;font-size:12.5px}
+.chat{display:flex;flex-direction:column;gap:8px}
+.bub{max-width:88%;padding:9px 13px;border-radius:14px 14px 14px 4px;background:var(--panel-2);align-self:flex-start;display:flex;flex-direction:column;gap:9px;font-size:14.5px}
+.bub.me{align-self:flex-end;background:#3f6fa8;border-radius:14px 14px 4px 14px;overflow-wrap:anywhere}
+.check{display:flex;gap:10px;align-items:center;font-size:14px}
+.url{font:400 13px var(--f-mono);border:1px dashed var(--line);border-radius:9px;padding:10px 12px;overflow-wrap:anywhere}
+
+@media (max-width:860px){
+  .app,.app.has-detail{grid-template-columns:minmax(0,1fr)}
+  .bar{padding:10px 14px;gap:10px}
+  .bar .views,.bar .btn,.bar .who{display:none}
+  .mwho{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin-left:auto;padding:4px 2px}
+  .sub{padding:10px 14px 8px}
+  .sub h1{font-size:16px}
+  .stage{margin-bottom:60px}
+  .stage>.hint{left:14px;bottom:8px;font-size:11.5px}
+  .boardwrap{padding:2px 8px 12px}
+  .frame{padding:8px}
+  .cork{columns:2;column-gap:16px;padding:30px 12px 4px}
+  .pin{margin-bottom:28px}
+  .hand{font-size:19px}.sticky .hand{font-size:21px}.sticky{padding:22px 12px 10px}
+  .listwrap{padding:0 14px 16px}
+  .rhead{display:none}
+  .listwrap .row{grid-template-columns:52px 1fr auto;row-gap:2px;padding:10px 4px}
+  .row .th{grid-row:1/4}
+  .row .c-ttl{grid-column:2/4}
+  .row .c-due{grid-column:2}.row .c-price{grid-column:3}
+  .row .c-st{grid-column:2/4}
+  .num small{display:inline;margin-left:6px}
+  .lbl{display:inline;color:var(--mute)}
+  .detail{position:fixed;left:0;right:0;bottom:0;max-height:80%;z-index:20;border:0;border-top:1px solid var(--line);border-radius:20px 20px 0 0;padding:12px 16px 26px;box-shadow:0 -24px 60px rgba(0,0,0,.7)}
+  .detail .pola,.detail .sticky{width:min(230px,62%)}
+  .mtabs{display:grid;grid-template-columns:1fr 1fr 60px 1fr 1fr;position:fixed;left:0;right:0;bottom:0;height:60px;background:var(--panel);border-top:1px solid var(--line);z-index:10;align-items:center}
+  .mtabs button{text-align:center;font-size:12.5px;color:var(--mute);height:100%}
+  .mtabs button[aria-pressed="true"]{color:var(--lamp);font-weight:600}
+  .mtabs .plus{width:44px;height:44px;border-radius:50%;background:var(--lamp);color:#241a08;font-size:28px;line-height:44px;justify-self:center}
+  .shade{align-items:end;padding:0}
+  .modal{width:100%;max-height:88%;border-radius:20px 20px 0 0;padding:18px 16px 24px}
+}
+@media (prefers-reduced-motion:reduce){.pin,.av{transition:none}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="bar" id="bar"></header>
+  <div class="sub" id="sub"></div>
+  <section class="stage">
+    <canvas id="cloud" aria-label="Облако желаний. Тот же набор доступен в режиме списка."></canvas>
+    <div class="hint" id="hint">Потяни, чтобы повернуть. Нажми на фото, чтобы открыть желание.</div>
+    <div class="listwrap" id="list" hidden></div>
+    <div class="boardwrap" id="board" hidden></div>
+  </section>
+  <aside class="detail" id="detail" hidden></aside>
+  <nav class="mtabs" id="mtabs" aria-label="Режимы"></nav>
+</div>
+<div id="modal"></div>
+
+<script>
+"use strict";
+/* Оформления. Готово одно; остальные подключатся сюда же: свой блок переменных в CSS и, если нужно, свой рисовальщик карточек. */
+const THEMES={cork:{name:"Пробковая доска",ready:true},cutout:{name:"Вырезки из журналов"},galaxy:{name:"Фото-галактика"},aurora:{name:"Аврора и стекло"},arcade:{name:"Аркада"}};
+
+/* ---------- данные-примеры ---------- */
+const M={
+  anya:{name:"Аня",role:"мама",color:"#f2957c",bday:"2027-02-14"},
+  misha:{name:"Миша",role:"папа",color:"#7fb6ee",bday:"2027-05-03"},
+  sonya:{name:"Соня",role:"дочь, 14",color:"#c2a3ee",bday:"2027-01-21"},
+  leva:{name:"Лёва",role:"сын, 8",color:"#8fd6a8",bday:"2027-03-09"},
+  fam:{name:"Вся семья",role:"общие желания",color:"#f0c66a"}
+};
+const PEOPLE=["anya","misha","sonya","leva"], OWN=[...PEOPLE,"fam"];
+const KIND={thing:"Вещь",exp:"Впечатление",goal:"Цель"};
+const SEED=[
+ {id:"w1",o:"anya",kind:"thing",t:"Теннисная ракетка",d:"Вес до 280 г, ручка второго размера.",img:"racket",price:11900,site:"sportmaster.ru",added:"2026-11-02",due:"2027-02-14",pr:3,res:"misha",notes:[{by:"sonya",t:"Пап, бери с синей обмоткой, она такую смотрела"}]},
+ {id:"w2",o:"anya",kind:"exp",t:"Курс латте-арта",d:"Два занятия в кофейне рядом с домом.",img:"coffee",price:6500,added:"2026-12-10",due:"2027-03-08",pr:2},
+ {id:"w3",o:"anya",kind:"goal",t:"Научиться играть на пианино",d:"Одна пьеса целиком к лету.",img:"piano",added:"2026-09-01",due:"2027-06-01",pr:3,prog:{v:6,max:24,unit:"уроков"},cheers:["misha","leva"]},
+ {id:"w4",o:"anya",kind:"thing",t:"Плёночный фотоаппарат",d:"Дальномерный, можно с рук.",img:"camera",price:18000,site:"avito.ru",added:"2026-12-20",pr:2},
+ {id:"w5",o:"anya",kind:"thing",t:"Большая монстера в гостиную",added:"2026-12-27",pr:1},
+ {id:"w6",o:"misha",kind:"thing",t:"Мотоцикл с историей",d:"Старый оппозит, чтобы возиться с ним в гараже.",img:"moto",price:480000,site:"avito.ru",added:"2026-10-15",due:"2027-05-03",pr:3,pool:{anya:60000,sonya:3000}},
+ {id:"w7",o:"misha",kind:"goal",t:"Сыграть на саксофоне одну вещь целиком",img:"sax",added:"2026-08-20",due:"2027-08-01",pr:2,prog:{v:3,max:12,unit:"занятий"},cheers:["anya"]},
+ {id:"w8",o:"misha",kind:"thing",t:"Треккинговые ботинки",d:"Размер 44, под летний поход.",img:"boots",price:21900,site:"sportmaster.ru",added:"2026-12-01",due:"2027-02-23",pr:2,res:"anya"},
+ {id:"w9",o:"misha",kind:"thing",t:"Спортивные часы",img:"watch",price:38000,site:"market.yandex.ru",added:"2026-12-18",pr:2},
+ {id:"w10",o:"misha",kind:"exp",t:"Сходить вдвоём на джазовый концерт",added:"2026-12-22",pr:1},
+ {id:"w11",o:"sonya",kind:"thing",t:"Электрогитара",d:"Первая гитара, цвет любой кроме красного. Комбик уже есть.",img:"guitar",price:27990,site:"muztorg.ru",added:"2026-11-20",due:"2027-01-21",pr:3,pool:{anya:10000,misha:10000},notes:[{by:"misha",t:"Я доложу остаток, если никто не против"}]},
+ {id:"w12",o:"sonya",kind:"thing",t:"Ролики",d:"Размер 38, раздвижные не надо.",img:"rollers",price:8990,site:"lamoda.ru",added:"2026-12-05",due:"2027-01-21",pr:2,res:"misha"},
+ {id:"w13",o:"sonya",kind:"thing",t:"Ноутбук для музыки",img:"laptop",price:89990,site:"dns-shop.ru",added:"2026-12-14",pr:2},
+ {id:"w14",o:"sonya",kind:"thing",t:"Старинное издание Гёте",img:"book",price:2400,site:"alib.ru",added:"2026-12-24",pr:1},
+ {id:"w15",o:"sonya",kind:"thing",t:"Рюкзак для поездок",img:"backpack",price:7400,site:"ozon.ru",added:"2026-12-19",pr:1},
+ {id:"w16",o:"sonya",kind:"exp",t:"Поездка в Питер на каникулы",img:"suitcase",added:"2026-12-11",due:"2027-03-27",pr:2},
+ {id:"w17",o:"leva",kind:"thing",t:"Собака. Настоящая",d:"Обещаю гулять сам. Каждый день.",img:"dog",added:"2026-12-02",pr:3},
+ {id:"w18",o:"leva",kind:"thing",t:"Футбольный мяч",d:"Пятый размер.",img:"ball",price:3490,site:"sportmaster.ru",added:"2026-12-19",due:"2027-03-09",pr:2,res:"anya"},
+ {id:"w19",o:"leva",kind:"thing",t:"Воздушный змей",img:"kite",price:1900,site:"detmir.ru",added:"2026-12-26",pr:2},
+ {id:"w20",o:"leva",kind:"goal",t:"Научиться плавать кролем",added:"2026-11-10",due:"2027-06-01",pr:2,prog:{v:3,max:10,unit:"занятий"},cheers:["anya","sonya"]},
+ {id:"w21",o:"leva",kind:"thing",t:"Телескоп, чтобы смотреть на Луну",added:"2026-12-15",pr:1},
+ {id:"w22",o:"fam",kind:"exp",t:"Отпуск на Алтае",d:"Две недели в июле: Чемал, Телецкое озеро, один радиальный поход.",img:"plane",price:320000,added:"2026-10-05",due:"2027-07-15",pr:3,pool:{anya:60000,misha:90000}},
+ {id:"w23",o:"fam",kind:"thing",t:"Проектор для киновечеров",price:54990,site:"dns-shop.ru",added:"2026-12-08",pr:2,pool:{misha:15000}},
+ {id:"w24",o:"fam",kind:"goal",t:"Пробежать семейный забег 5 км",added:"2026-12-01",due:"2027-04-25",pr:2,prog:{v:1,max:8,unit:"тренировок"}},
+ {id:"w25",o:"leva",kind:"thing",t:"Плюшевый медведь",img:"bear",price:2900,added:"2026-05-20",due:"2026-09-01",pr:1,done:true},
+ {id:"w26",o:"anya",kind:"thing",t:"Коврик для йоги",price:4200,added:"2026-08-12",due:"2026-10-01",pr:1,done:true}
+];
+
+/* ---------- состояние ---------- */
+let S={theme:"cork",me:"misha",view:"board",fm:"all",fk:"all",sort:"due",sel:null,wishes:SEED};
+let modal=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=n=>n.toLocaleString("ru-RU")+" ₽";
+const MON=["янв","фев","мар","апр","мая","июн","июл","авг","сен","окт","ноя","дек"];
+const fmt=d=>{if(!d)return"без даты";const[y,m,x]=d.split("-");return `${+x} ${MON[m-1]} ${y}`};
+const fmtS=d=>d?fmt(d).slice(0,-5):"";
+const days=d=>Math.round((new Date(d+"T12:00")-new Date(new Date().toDateString()+" 12:00"))/864e5);
+const rel=d=>{if(!d)return"";const n=days(d);return n<0?"срок прошёл":n===0?"сегодня":`через ${n} дн.`};
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
+const W=id=>S.wishes.find(w=>w.id===id);
+const poolSum=w=>Object.values(w.pool||{}).reduce((a,b)=>a+b,0);
+const mine=w=>w.o===S.me;
+const match=w=>(S.fm==="all"||w.o===S.fm)&&(S.fk==="all"||w.kind===S.fk);
+const visible=(withDone)=>S.wishes.filter(w=>match(w)&&(withDone||!w.done));
+const src=w=>`photo/${w.img}.jpg`;
+const hash=s=>{let x=7;for(const c of s)x=(x*31+c.charCodeAt(0))>>>0;return x};
+
+/* Что видит текущий человек. Владельцу брони и сборы на его желания не показываем. */
+function status(w){
+  if(w.done)return{l:"Исполнено",c:"free"};
+  if(w.kind==="goal")return{l:`${w.prog.v} из ${w.prog.max} ${w.prog.unit}`,c:"goal"};
+  if(mine(w))return{l:"Хочу",c:"free"};
+  if(w.pool&&poolSum(w)>0)return{l:`Сбор ${Math.round(poolSum(w)/w.price*100)}%`,c:"taken"};
+  if(w.res===S.me)return{l:"Дарю я",c:"mine"};
+  if(w.res)return{l:"Дарит "+M[w.res].name,c:"taken"};
+  return{l:"Свободно",c:"free"};
+}
+
+/* ---------- рендер ---------- */
+function render(){
+  $("app").classList.toggle("has-detail",!!S.sel);
+  renderBar();renderViews();renderDetail();renderModal();
+  window.claude?.hot?.snapshot?.(()=>S);
+}
+const VIEWS=[["board","Доска"],["cloud","Облако"],["list","Список"]];
+const viewBtn=([k,l])=>`<button data-act="view" data-v="${k}" aria-pressed="${S.view===k}">${l}</button>`;
+const avatars=()=>`<button class="av all" data-act="fm" data-v="all" aria-pressed="${S.fm==="all"}">Все</button>`+
+  OWN.map(k=>`<button class="av" data-act="fm" data-v="${k}" aria-pressed="${S.fm===k}" style="--c:${M[k].color}" title="${M[k].name}" aria-label="${M[k].name}">${k==="fam"?"★":M[k].name[0]}</button>`).join("");
+function renderBar(){
+  $("bar").innerHTML=`<div class="brand">Наши желания</div>
+   <div class="views" role="group" aria-label="Режим">${VIEWS.map(viewBtn).join("")}</div>
+   <div class="who" role="group" aria-label="Чьи желания">${avatars()}</div><div class="mwho">${avatars()}</div>
+   <button class="btn" data-act="family">Семья</button>
+   <button class="btn solid" data-act="add">Добавить желание</button>`;
+  const who=S.fm==="all"?"Желания семьи":S.fm==="fam"?"Общие желания":"Желания: "+M[S.fm].name;
+  $("sub").innerHTML=`<h1>${who}</h1><span class="cnt">${visible(false).length} активных · смотрит ${M[S.me].name}</span>
+   <div class="tabs-t">${[["all","Все"],["thing","Вещи"],["exp","Впечатления"],["goal","Цели"]].map(([k,l])=>`<button class="tab" data-act="fk" data-v="${k}" aria-pressed="${S.fk===k}">${l}</button>`).join("")}</div>`;
+  $("mtabs").innerHTML=VIEWS.slice(0,2).map(viewBtn).join("")+`<button class="plus" data-act="add" aria-label="Добавить желание">+</button>`+viewBtn(VIEWS[2])+`<button data-act="family">Семья</button>`;
+}
+function renderViews(){
+  $("cloud").hidden=$("hint").hidden=S.view!=="cloud";
+  $("list").hidden=S.view!=="list"; $("board").hidden=S.view!=="board";
+  if(S.view==="list")renderList();
+  if(S.view==="board")renderBoard();
+}
+const boxes=p=>`<div class="boxes">${Array.from({length:p.max},(_,j)=>`<i${j<p.v?' class="on"':""}></i>`).join("")}</div>`;
+/* бумажная карточка желания: полароид, если есть фото, иначе стикер */
+function paper(w,big){
+  const foot=big?"":`<div class="foot"><span>${M[w.o].name}${w.due?" · к "+fmtS(w.due):""}</span><span>${w.price?money(w.price):""}</span></div>`;
+  const pr=w.prog&&!w.done?boxes(w.prog):"";
+  return w.img?`<div class="pola"><img src="${src(w)}" alt="" loading="lazy"><div class="hand">${esc(w.t)}</div>${pr}${foot}</div>`
+              :`<div class="sticky" style="--c:${M[w.o].color}"><div class="hand">${esc(w.t)}</div>${pr}${foot}</div>`;
+}
+function renderBoard(){
+  $("board").innerHTML=`<div class="frame"><div class="cork">`+visible(false).map(w=>{
+    const st=status(w), taken=!mine(w)&&(st.c==="taken"||st.c==="mine"), h=hash(w.id), r=((h%50)/10-2.5).toFixed(1);
+    return `<button class="pin" data-act="open" data-v="${w.id}" style="--c:${M[w.o].color};--r:${r}deg">
+      <i class="${w.kind==="exp"&&w.img?"washi":"head"}"></i>${paper(w)}${taken?`<span class="stamp">${st.c==="mine"?"дарю я":"занято"}</span>`:""}</button>`}).join("")+`</div></div>`;
+}
+function renderList(){
+  const big="9999-12-31";
+  const cmp={due:(a,b)=>(a.due||big).localeCompare(b.due||big),added:(a,b)=>b.added.localeCompare(a.added),price:(a,b)=>(b.price||0)-(a.price||0)}[S.sort];
+  const rows=visible(true).sort((a,b)=>(a.done?1:0)-(b.done?1:0)||cmp(a,b));
+  $("list").innerHTML=`<div class="sortbar">Порядок:${[["due","по желаемой дате"],["added","сначала новые"],["price","по цене"]].map(([k,l])=>`<button class="tab" data-act="sort" data-v="${k}" aria-pressed="${S.sort===k}">${l}</button>`).join("")}</div>
+  <div class="rhead"><span></span><span>Желание</span><span class="c-kind">Вид</span><span class="c-add">Добавлено</span><span>Хочу к</span><span class="r">Цена</span><span>Статус</span></div>`+
+  rows.map(w=>{const st=status(w),c=M[w.o].color;return `<button class="row${w.done?" done":""}" data-act="open" data-v="${w.id}" aria-current="${S.sel===w.id}" style="--c:${c}">
+    ${w.img?`<img class="th" src="${src(w)}" alt="" loading="lazy">`:`<span class="th note">${esc(w.t[0])}</span>`}
+    <span class="c-ttl"><span class="ttl">${esc(w.t)}</span><span class="small"><span class="dot"></span>${M[w.o].name}${w.site?" · "+esc(w.site):""}</span></span>
+    <span class="c-kind small">${KIND[w.kind]}</span>
+    <span class="c-add num">${fmt(w.added)}</span>
+    <span class="c-due num"><span class="lbl">к </span>${fmt(w.due)}<small>${w.done?"":rel(w.due)}</small></span>
+    <span class="c-price num r">${w.price?money(w.price):"—"}</span>
+    <span class="c-st st ${st.c}">${st.l}</span></button>`}).join("")||`<p class="small" style="padding:24px 0">Под эти фильтры желаний нет.</p>`;
+}
+
+function renderDetail(){
+  const el=$("detail"), w=S.sel&&W(S.sel);
+  el.hidden=!w; if(!w){el.innerHTML="";return}
+  const o=M[w.o], c=o.color, own=mine(w), fam=w.o==="fam";
+  let h=`<div class="dhead" style="--c:${c}"><span><span class="dot"></span>${o.name} · ${KIND[w.kind]}</span><button class="x" data-act="close" aria-label="Закрыть">×</button></div>`;
+  h+=paper({...w,prog:null},true);
+  if(w.d)h+=`<p>${esc(w.d)}</p>`;
+  h+=`<dl class="facts"><dt>Добавлено</dt><dd>${fmt(w.added)}</dd><dt>Хочу к</dt><dd>${fmt(w.due)}${w.due&&!w.done?`<small>${rel(w.due)}</small>`:""}</dd>
+   ${w.price?`<dt>Цена</dt><dd>${money(w.price)}</dd>`:""}${w.site?`<dt>Откуда</dt><dd>${esc(w.site)}</dd>`:""}</dl>`;
+  if(w.done){h+=`<div class="sec"><h3>Исполнено</h3><span class="small">Желание в архиве. В готовом приложении сюда можно добавить фото, как оно сбылось.</span></div>`}
+  else if(w.kind==="goal"){
+    const p=w.prog, ch=w.cheers||[], can=own||fam;
+    h+=`<div class="sec" style="--c:${c}"><h3>Пройдено ${p.v} из ${p.max} ${p.unit}</h3><div class="meter" style="--w:${p.v/p.max*100}%"><i></i></div>
+     <span class="small">${ch.length?"Болеют: "+ch.map(k=>M[k].name).join(", "):"Пока никто не поддержал"}</span>
+     <div class="btns">${can?`<button class="btn solid" data-act="prog">Отметить ещё один шаг</button>`:""}${!own?`<button class="btn" data-act="cheer">${ch.includes(S.me)?"Ты болеешь":"Поддержать"}</button>`:""}</div></div>`;
+  }else if(own){
+    h+=`<div class="sec"><h3>Сюрприз под защитой</h3><span class="small">Семья может бронировать этот подарок, скидываться и обсуждать его. Тебе это не показывается, пока желание не исполнится.</span>
+     <div class="btns"><button class="btn" data-act="done">Уже исполнилось</button><button class="btn" data-act="share">Показать гостям</button></div></div>`;
+  }else{
+    const sum=poolSum(w);
+    if(!fam){
+      h+=`<div class="sec"><h3>Тайная бронь</h3>`;
+      if(w.res===S.me)h+=`<span class="small">Подарок за тобой. ${o.name} этого не видит.</span><div class="btns"><button class="btn" data-act="unres">Снять бронь</button></div>`;
+      else if(w.res)h+=`<span class="small">Уже дарит ${M[w.res].name}. ${o.name} этого не видит.</span>`;
+      else h+=`<span class="small">Остальные увидят, что подарок занят. ${o.name} не увидит.</span><div class="btns"><button class="btn solid" data-act="res">Подарю я</button></div>`;
+      h+=`</div>`;
+    }
+    if(w.price&&(w.price>=20000||sum)&&!w.res){
+      const parts=Object.entries(w.pool||{});
+      h+=`<div class="sec"><h3>${fam?"Копилка":"Складчина"}: ${money(sum)} из ${money(w.price)}</h3><div class="meter" style="--w:${Math.min(100,sum/w.price*100)}%"><i></i></div>
+       <span class="small">${parts.length?parts.map(([k,v])=>`${M[k].name} ${money(v)}`).join(" · "):"Пока никто не скинулся"}</span>
+       <div class="btns"><button class="btn" data-act="chip" data-v="1000">Добавить 1 000 ₽</button><button class="btn" data-act="chip" data-v="5000">Добавить 5 000 ₽</button></div></div>`;
+    }
+    const notes=w.notes||[];
+    h+=`<div class="sec"><h3>Обсуждение${fam?"":" без "+(w.o==="anya"||w.o==="sonya"?"неё":"него")}</h3>
+     ${notes.map(n=>`<div class="note" style="--c:${M[n.by].color}"><b>${M[n.by].name}.</b> ${esc(n.t)}</div>`).join("")||`<span class="small">Здесь можно договориться, кто что дарит.</span>`}
+     <div class="inrow"><input id="noteInput" class="field" placeholder="Написать семье" aria-label="Сообщение семье"><button class="btn" data-act="note">Отправить</button></div></div>`;
+  }
+  el.innerHTML=h;
+}
+
+/* ---------- окна ---------- */
+function renderModal(){
+  const m=modal, box=$("modal");
+  if(!m){box.innerHTML="";return}
+  let h="";
+  if(m.type==="family"){
+    const cnt=k=>S.wishes.filter(w=>!w.done&&w.o===k).length;
+    h=`<h2>Семья</h2><div>${OWN.map(k=>`<button class="mem" data-act="fm" data-v="${k}" aria-pressed="${S.fm===k}"><span class="av" style="--c:${M[k].color}">${k==="fam"?"★":M[k].name[0]}</span><b>${M[k].name}${k===S.me?" (ты)":""}<small>${M[k].role}${M[k].bday?" · день рождения "+fmtS(M[k].bday):""}</small></b><span class="num">${cnt(k)}</span></button>`).join("")}</div>
+    <label class="cap" for="meSel">Прототип: смотреть как. Смени человека и открой его желание: брони и сборы пропадут.</label>
+    <select id="meSel">${PEOPLE.map(k=>`<option value="${k}"${k===S.me?" selected":""}>${M[k].name}, ${M[k].role}</option>`).join("")}</select>
+    <label class="cap" for="thSel">Оформление. Каждый сможет выбрать своё; пока готово одно.</label>
+    <select id="thSel">${Object.entries(THEMES).map(([k,t])=>`<option value="${k}"${k===S.theme?" selected":""}${t.ready?"":" disabled"}>${t.name}${t.ready?"":" (скоро)"}</option>`).join("")}</select>
+    <div class="btns"><button class="btn" data-act="share">Гостевая ссылка</button><button class="btn" data-act="mclose">Закрыть</button></div>`;
+  }
+  if(m.type==="share"){
+    h=`<h2>Гостевая ссылка</h2><p>Бабушке или друзьям, без входа. Гости видят только список: ${M[S.me].name}. Ссылку можно отозвать.</p>
+    <div class="tabs-t">${[["7","7 дней"],["30","30 дней"],["0","Без срока"]].map(([k,l])=>`<button class="tab" data-act="ttl" data-v="${k}" aria-pressed="${m.ttl===k}">${l}</button>`).join("")}</div>
+    <label class="check"><input type="checkbox" id="shPrice" ${m.price?"checked":""}> Скрыть цены</label>
+    <label class="check"><input type="checkbox" id="shRes" ${m.res?"checked":""}> Гости могут бронировать подарки</label>
+    <div class="url" id="shUrl">wishes.example/g/k7Qx-9mTa-R2vL${m.ttl!=="0"?" · живёт "+m.ttl+" дн.":""}</div>
+    <p>Адрес условный: в прототипе ссылка не работает.</p>
+    <div class="btns"><button class="btn solid" data-act="copy">${m.copied?"Скопировано":"Скопировать"}</button><button class="btn" data-act="mclose">Закрыть</button></div>`;
+  }
+  if(m.type==="add"){
+    h=`<h2>Новое желание</h2><div class="chat"><div class="bub">Пришли ссылку на вещь или опиши желание словами. Так же будет работать бот в Telegram.</div>`;
+    if(m.step>=1){
+      h+=`<div class="bub me">${esc(m.text)}</div>`;
+      if(m.isLink)h+=`<div class="bub"><b>Товар с ${esc(m.site)}</b><span class="small" style="display:block">Бот возьмёт со страницы название, фото и цену. В прототипе фото не подтянется, желание появится стикером.</span>${m.step===1?`<div class="btns"><button class="btn solid" data-act="addnext">Сохранить</button><button class="btn" data-act="mclose">Отмена</button></div>`:""}</div>`;
+      else h+=`<div class="bub">Записал. Добавить картинку?${m.step===1?`<div class="btns"><button class="btn" data-act="addnext">Пришлю фото позже</button><button class="btn" data-act="addnext">Только текст</button></div>`:""}</div>`;
+    }
+    if(m.step===2){
+      const b=M[S.me].bday;
+      h+=`<div class="bub">К какой дате хочется?<div class="btns"><button class="btn" data-act="adddue" data-v="${b}">Ко дню рождения, ${fmtS(b)}</button><button class="btn" data-act="adddue" data-v="2027-12-31">К Новому году</button><button class="btn" data-act="adddue" data-v="">Без даты</button></div></div>`;
+    }
+    h+=`</div>`;
+    if(m.step===0)h+=`<div class="inrow"><input id="addInput" class="field" placeholder="https://… или «Хочу научиться сёрфить»" aria-label="Ссылка или текст желания"><button class="btn solid" data-act="addsend">Отправить</button></div>`;
+  }
+  box.innerHTML=`<div class="shade" data-act="mclose"><div class="modal" role="dialog" aria-modal="true">${h}</div></div>`;
+  if(m.type==="add"&&m.step===0)$("addInput").focus();
+}
+
+/* ---------- действия ---------- */
+function setView(v){S.view=v;try{location.hash=v}catch(e){}}
+function unselect(){if(S.sel&&!match(W(S.sel)))S.sel=null}
+const ACT={
+  fm(v){S.fm=v;unselect()}, fk(v){S.fk=v;unselect()},
+  view(v){setView(v)}, sort(v){S.sort=v},
+  open(v){S.sel=v;focusNode(v)}, close(){S.sel=null},
+  res(){W(S.sel).res=S.me}, unres(){W(S.sel).res=null},
+  chip(v){const w=W(S.sel);w.pool=w.pool||{};w.pool[S.me]=(w.pool[S.me]||0)+ +v},
+  prog(){const p=W(S.sel).prog;if(p.v<p.max)p.v++},
+  cheer(){const w=W(S.sel);w.cheers=w.cheers||[];const i=w.cheers.indexOf(S.me);i<0?w.cheers.push(S.me):w.cheers.splice(i,1)},
+  done(){W(S.sel).done=true},
+  note(){const i=$("noteInput"),t=i.value.trim();if(!t)return;const w=W(S.sel);(w.notes=w.notes||[]).push({by:S.me,t})},
+  add(){modal={type:"add",step:0}}, family(){modal={type:"family"}},
+  share(){modal={type:"share",ttl:"30",price:true,res:true}},
+  ttl(v){modal.ttl=v;modal.copied=false},
+  copy(){const t=$("shUrl").textContent.split(" · ")[0];try{navigator.clipboard.writeText(t).catch(()=>{})}catch(e){}modal.copied=true},
+  mclose(){modal=null},
+  addsend(){const t=$("addInput").value.trim();if(!t)return;const u=t.match(/^(?:https?:\/\/)?((?:[\w-]+\.)+[a-zа-я]{2,})(\/\S*)?$/i);
+    modal={type:"add",step:1,text:t.slice(0,200),isLink:!!u,site:u?u[1].replace(/^www\./,""):null}},
+  addnext(){modal.step=2},
+  adddue(v){const m=modal,id="n"+Date.now();
+    S.wishes.push({id,o:S.me,kind:"thing",t:m.isLink?"Товар с "+m.site:m.text.slice(0,90),site:m.site||undefined,added:today(),due:v||undefined,pr:2});
+    modal=null;S.fm=S.fk="all";S.sel=id;focusNode(id)}
+};
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]");if(!b)return;
+  if(b.dataset.act==="mclose"&&b.classList.contains("shade")&&e.target!==b)return;
+  if(modal&&modal.type==="share"){modal.price=$("shPrice")?.checked??modal.price;modal.res=$("shRes")?.checked??modal.res}
+  if(modal&&modal.type==="family"&&b.dataset.act==="fm")modal=null;
+  ACT[b.dataset.act]?.(b.dataset.v);render();
+});
+document.addEventListener("change",e=>{
+  if(e.target.id==="meSel"){S.me=e.target.value;render()}
+  if(e.target.id==="thSel"&&THEMES[e.target.value]?.ready){S.theme=e.target.value;document.documentElement.dataset.theme=S.theme;render()}
+});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Enter"&&e.target.id==="addInput"){ACT.addsend();render()}
+  if(e.key==="Enter"&&e.target.id==="noteInput"){ACT.note();render()}
+  if(e.key==="Escape"){if(modal)modal=null;else S.sel=null;render()}
+});
+addEventListener("hashchange",()=>{const v=location.hash.slice(1);if(VIEWS.some(x=>x[0]===v)&&v!==S.view){S.view=v;render()}});
+
+/* ---------- облако ---------- */
+const cv=$("cloud"),cx=cv.getContext("2d");
+const still=matchMedia("(prefers-reduced-motion:reduce)").matches;
+const P=new Map(),PIC={};
+const SPIN=still?0:.0022;
+let rot=[1,0,0,0,1,0,0,0,1],vy=SPIN,vx=0,drag=null,target=null,proj=[],cw=0,ch=0,hover=null;
+function pos(w){
+  if(!P.has(w.id)){const n=29,i=P.size,s=(i*11)%n,y=1-2*(s+.5)/n,r=Math.sqrt(1-y*y),a=s*2.399963,k=.72+((i*37)%10)/36;
+    P.set(w.id,[Math.cos(a)*r*k,y*k*.92,Math.sin(a)*r*k])}
+  return P.get(w.id);
+}
+function pic(w){if(!w.img)return null;let p=PIC[w.img];if(!p){p=PIC[w.img]=new Image();p.src=src(w)}return p.complete&&p.naturalWidth?p:null}
+const DUST=Array.from({length:380},(_,i)=>{const u=Math.random()*2-1,a=Math.random()*6.283,r=Math.sqrt(1-u*u),k=.3+Math.random()*1.2;
+  return{p:[Math.cos(a)*r*k,u*k,Math.sin(a)*r*k],s:.6+Math.random()*1.3,c:i%3?"#ffe6bd":"#f2b861"}});
+const mul=(a,b)=>[0,1,2].flatMap(i=>[0,1,2].map(j=>a[i*3]*b[j]+a[i*3+1]*b[3+j]+a[i*3+2]*b[6+j]));
+const ap=(m,v)=>[m[0]*v[0]+m[1]*v[1]+m[2]*v[2],m[3]*v[0]+m[4]*v[1]+m[5]*v[2],m[6]*v[0]+m[7]*v[1]+m[8]*v[2]];
+function axis(x,y,z,t){const c=Math.cos(t),s=Math.sin(t),k=1-c;
+  return[c+x*x*k,x*y*k-z*s,x*z*k+y*s,y*x*k+z*s,c+y*y*k,y*z*k-x*s,z*x*k-y*s,z*y*k+x*s,c+z*z*k]}
+function focusNode(id){const w=W(id);if(w)target=pos(w)}
+function fit(){const r=cv.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);cw=r.width;ch=r.height;cv.width=cw*d;cv.height=ch*d;cx.setTransform(d,0,0,d,0,0)}
+new ResizeObserver(fit).observe(cv);
+function wrap(t,max){const out=[];let l="";for(const w of t.split(" ")){if((l+" "+w).trim().length>max&&l){out.push(l);l=w}else l=(l+" "+w).trim()}out.push(l);return out.slice(0,3)}
+function frame(){
+  requestAnimationFrame(frame);
+  if(S.view!=="cloud"||!cw)return;
+  if(!drag){
+    if(target){const v=ap(rot,target),l=Math.hypot(...v),ang=Math.acos(Math.max(-1,Math.min(1,v[2]/l)));
+      if(ang<.015)target=null;else{let ax=v[1],ay=-v[0],n=Math.hypot(ax,ay);if(n<1e-4){ax=0;ay=1;n=1}rot=mul(axis(ax/n,ay/n,0,ang*.1),rot)}}
+    else if(!S.sel){rot=mul(axis(0,1,0,vy),mul(axis(1,0,0,vx),rot));vx*=.95;vy+=(SPIN-vy)*.03}
+  }
+  const small=cw<700,R=Math.min(cw,ch)*(small?.44:.4),X=cw/2,Y=ch/2,D=3;
+  cx.clearRect(0,0,cw,ch);
+  for(const d of DUST){const v=ap(rot,d.p),s=D/(D-v[2]);cx.globalAlpha=.1+.4*(v[2]+1.5)/3;cx.fillStyle=d.c;const z=d.s*s;cx.beginPath();cx.arc(X+v[0]*R*s,Y+v[1]*R*s,z*.6,0,7);cx.fill()}
+  proj=S.wishes.filter(w=>!w.done).map(w=>{const v=ap(rot,pos(w)),s=D/(D-v[2]);return{w,z:v[2],s,x:X+v[0]*R*s,y:Y+v[1]*R*s,on:match(w),r:(19+w.pr*7)*s*(small?.78:1.12)}}).sort((a,b)=>a.z-b.z);
+  for(const n of proj){
+    const c=M[n.w.o].color,depth=.28+.72*Math.min(1,(n.z+1.1)/1.9),r=n.r;
+    if(!n.on){cx.globalAlpha=.18*depth;cx.fillStyle=c;cx.beginPath();cx.arc(n.x,n.y,r*.3,0,7);cx.fill();continue}
+    const g=cx.createRadialGradient(n.x,n.y,r*.7,n.x,n.y,r*1.9);g.addColorStop(0,c);g.addColorStop(1,"transparent");
+    cx.globalAlpha=.34*depth;cx.fillStyle=g;cx.beginPath();cx.arc(n.x,n.y,r*1.9,0,7);cx.fill();
+    cx.globalAlpha=depth;const im=pic(n.w);
+    if(n.w.img){
+      cx.save();cx.beginPath();cx.arc(n.x,n.y,r,0,7);cx.clip();
+      if(im)cx.drawImage(im,n.x-r,n.y-r,r*2,r*2);else{cx.fillStyle="#2a231b";cx.fill()}
+      cx.restore();cx.strokeStyle=c;cx.lineWidth=Math.max(1.5,r*.09);cx.beginPath();cx.arc(n.x,n.y,r,0,7);cx.stroke();
+    }else{ /* желание без фото: стикер */
+      const a=((hash(n.w.id)%14)-7)*Math.PI/180,q=r*.92;cx.save();cx.translate(n.x,n.y);cx.rotate(a);
+      cx.fillStyle="#fff1a3";cx.fillRect(-q,-q,q*2,q*2);cx.globalAlpha=depth*.4;cx.fillStyle=c;cx.fillRect(-q,-q,q*2,q*2);cx.globalAlpha=depth;
+      if(q>20){cx.fillStyle="#26211c";cx.textAlign="center";const fs=q*.36;cx.font=`700 ${fs}px Caveat,cursive`;
+        const ls=wrap(n.w.t,11);ls.forEach((l,i)=>cx.fillText(l,0,(i-(ls.length-1)/2)*fs*.95+fs*.3,q*1.8))}
+      cx.restore();
+    }
+    const st=status(n.w);
+    if(st.c==="taken"||st.c==="mine"){cx.fillStyle="#f2b861";cx.strokeStyle="#14110e";cx.lineWidth=2;cx.beginPath();cx.arc(n.x+r*.72,n.y-r*.72,Math.max(4,r*.17),0,7);cx.fill();cx.stroke()}
+    if(S.sel===n.w.id||hover===n.w.id){cx.globalAlpha=S.sel===n.w.id?1:.6;cx.strokeStyle="#fff";cx.lineWidth=2;cx.beginPath();cx.arc(n.x,n.y,r+6,0,7);cx.stroke()}
+  }
+  /* подписи: от ближних к дальним, без наложений */
+  const taken=[];cx.textAlign="center";
+  const cand=proj.filter(n=>n.on&&n.w.img).sort((a,b)=>(b.w.id===S.sel)-(a.w.id===S.sel)||(b.w.id===hover)-(a.w.id===hover)||b.z-a.z);
+  for(const n of cand){
+    const hot=n.w.id===S.sel||n.w.id===hover,la=hot?1:Math.min(1,(n.z-(small?.45:.2))/.3);if(la<=0)continue;
+    const fs=small?12:13.5;cx.font=`500 ${fs}px "Golos Text",system-ui,sans-serif`;
+    const mx=small?20:28,t=n.w.t.length>mx?n.w.t.slice(0,mx-1)+"…":n.w.t,tw=cx.measureText(t).width/2+6;
+    const x=Math.max(tw,Math.min(cw-tw,n.x)),y=n.y+n.r+fs+7,b=[x-tw,y-fs,x+tw,y+(hot?fs+6:4)];
+    if(!hot&&taken.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]))continue;
+    taken.push(b);cx.globalAlpha=la;cx.fillStyle="#f3ebdd";cx.fillText(t,x,y);
+    if(hot){cx.font=`400 11px "PT Mono",monospace`;cx.fillStyle="#a59a8c";
+      cx.fillText([M[n.w.o].name,n.w.price?money(n.w.price):"",n.w.due?"к "+fmtS(n.w.due):""].filter(Boolean).join(" · "),x,y+fs+3)}
+  }
+  cx.globalAlpha=1;
+}
+function hit(e){const b=cv.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;
+  for(let i=proj.length-1;i>=0;i--){const n=proj[i];if(n.on&&Math.hypot(n.x-x,n.y-y)<Math.max(n.r,16))return n.w}return null}
+cv.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,m:0};target=null;vx=vy=0;cv.setPointerCapture(e.pointerId);cv.classList.add("grabbing")});
+cv.addEventListener("pointermove",e=>{
+  if(!drag){const w=hit(e);hover=w&&e.pointerType==="mouse"?w.id:null;cv.style.cursor=w?"pointer":"";return}
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;drag.m+=Math.abs(dx)+Math.abs(dy);
+  vy=dx*.006;vx=-dy*.006;rot=mul(axis(0,1,0,vy),mul(axis(1,0,0,vx),rot))});
+cv.addEventListener("pointerleave",()=>{hover=null});
+cv.addEventListener("pointerup",e=>{if(!drag)return;const m=drag.m;drag=null;cv.classList.remove("grabbing");
+  if(m<6){const w=hit(e);S.sel=w?w.id:null;if(w)focusNode(w.id);render()}});
+cv.addEventListener("pointercancel",()=>{drag=null;cv.classList.remove("grabbing")});
+
+/* ---------- старт ---------- */
+function start(saved){
+  if(saved&&Array.isArray(saved.wishes)&&saved.theme)S={...S,...saved};
+  const v=location.hash.slice(1);if(VIEWS.some(x=>x[0]===v))S.view=v;
+  S.wishes.forEach(w=>{pos(w);pic(w)});fit();render();requestAnimationFrame(frame);
+}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+</script>
+</body>
+</html>
