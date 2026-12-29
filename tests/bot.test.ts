@@ -182,6 +182,12 @@ describe("желания", () => {
     expect(b).toMatchObject({ title: "Вот эту хочу", site: "shop.test", image_path: null, price: null });
   });
 
+  it("одно число рядом со ссылкой становится ценой, а название берётся со страницы", async () => {
+    await say(M, "19.02 https://www.shop.test/guitar?id=2");
+    const w = (await wishes(M)).at(-1)!;
+    expect(w).toMatchObject({ title: "Гитара Fender", price: "19.02" });
+  });
+
   it("ссылки с опасной схемой не сохраняются как ссылки", async () => {
     await say(L, "смотри", { entities: [{ type: "text_link", offset: 0, length: 6, url: "javascript:alert(1)" }] });
     const [w] = await wishes(L);

@@ -57,6 +57,8 @@ export const guardedLookup: LookupFunction = (hostname, options, cb) => {
     else cb(null, addrs[0].address, addrs[0].family);
   });
 };
+export const MAX_BYTES = 3 * 1024 * 1024;
+
 const guardedAgent = new Agent({ connect: { lookup: guardedLookup } });
 
 const ENT: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", laquo: "«", raquo: "»", mdash: "—", ndash: "–" };
@@ -68,7 +70,17 @@ const decode = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-/** Достаёт название, описание, картинку и цену из разметки страницы (Open Graph, JSON-LD, <title>). */
+/** «1,299.00», «1 299,50», «19.02» → число. Запятая перед тремя цифрами в конце считается разделителем тысяч. */
+export function parsePrice(raw: string): number | null {
+  let s = raw.replace(/[^\d.,]/g, "");
+  const dot = s.lastIndexOf("."), comma = s.lastIndexOf(",");
+  if (dot >= 0 && comma >= 0) s = dot > comma ? s.replace(/,/g, "") : s.replace(/\./g, "").replace(",", ".");
+  else if (comma >= 0) s = /,\d{3}$/.test(s) ? s.replace(/,/g, "") : s.replace(",", ".");
+  const n = s ? Number(s) : NaN;
+  return Number.isFinite(n) && n > 0 && n < 1e9 ? n : null;
+}
+
+/** Достаёт название, описание, картинку и цену из разметки страницы (Open Graph, JSON-LD, <title>, разметка Amazon). */
 export function parseMeta(html: string, base: string): LinkPreview {
   const meta = new Map<string, string>();
   for (const tag of html.match(/<meta\b[^>]*>/gi) ?? []) {
@@ -78,8 +90,30 @@ export function parseMeta(html: string, base: string): LinkPreview {
   }
   const pick = (...keys: string[]) => keys.map((k) => meta.get(k)).find((v) => v) ?? null;
 
-  const title = pick("og:title", "twitter:title") ?? (html.match(/<title[^>]*>([^<]{1,300})<\/title>/i)?.[1] ? decode(html.match(/<title[^>]*>([^<]{1,300})<\/title>/i)![1]) : null);
-  let image = pick("og:image:secure_url", "og:image", "twitter:image");
+  // первое совпадение из списка; в JSON косая черта бывает экранирована
+  const first = (...res: RegExp[]) => {
+    for (const re of res) {
+      const m = html.match(re)?.[1];
+      if (m) return decode(m.replace(/\\\//g, "/"));
+    }
+    return null;
+  };
+
+  const title = (
+    pick("og:title", "twitter:title") ??
+    first(/<span\b[^>]*\bid=["']productTitle["'][^>]*>([^<]{1,400})</i, /<title[^>]*>([^<]{1,300})<\/title>/i)
+  )?.replace(/^Amazon\.[a-z.]+\s*:\s*/i, "") ?? null;
+  // у магазинов без Open Graph (Amazon) картинка товара лежит в JSON-LD или в данных галереи
+  let image =
+    pick("og:image:secure_url", "og:image", "twitter:image") ??
+    first(
+      /<link\b[^>]*\brel=["']image_src["'][^>]*\bhref=["']([^"']+)["']/i,
+      /"image"\s*:\s*\[?\s*"(https:[^"]+)"/,
+      /\bdata-old-hires=["'](https:[^"']+)["']/i,
+      /"hiRes"\s*:\s*"(https:[^"]+)"/,
+      /\bid=["']landingImage["'][^>]*\bsrc=["'](https:[^"']+)["']/i,
+      /"large"\s*:\s*"(https:[^"]+\.(?:jpe?g|png|webp)[^"]*)"/i,
+    );
   if (image) {
     try {
       const u = new URL(image, base);
@@ -90,21 +124,24 @@ export function parseMeta(html: string, base: string): LinkPreview {
   }
   const rawPrice =
     pick("product:price:amount", "og:price:amount", "price") ??
-    html.match(/"price"\s*:\s*"?(\d[\d\s.,]*)"?/)?.[1] ?? null;
-  const price = rawPrice ? Number(rawPrice.replace(/\s/g, "").replace(",", ".")) : NaN;
+    first(
+      /"priceAmount"\s*:\s*"?(\d[\d.,]*)/,
+      /"price"\s*:\s*"?(\d[\d\s.,]*)"?/,
+      /class=["']a-offscreen["'][^>]*>\s*(?:US)?\$\s*(\d[\d,]*\.\d{2})\s*</,
+    );
 
   return {
     title: title ? title.slice(0, 200) : null,
     description: pick("og:description", "description")?.slice(0, 500) ?? null,
     image: image && image.length <= 2000 ? image : null,
-    price: Number.isFinite(price) && price > 0 && price < 1e9 ? price : null,
+    price: rawPrice ? parsePrice(rawPrice) : null,
   };
 }
 
 /** Загружает страницу по ссылке пользователя и возвращает её описание. Любая ошибка — null. */
 export async function fetchPreview(
   raw: string,
-  timeoutMs = 4000,
+  timeoutMs = 6000,
   // для тестов: без подмены используются проверка адреса и защищённое соединение
   { check = publicUrl, dispatcher = guardedAgent }: { check?: (u: string) => URL | null; dispatcher?: Dispatcher } = {},
 ): Promise<LinkPreview | null> {
@@ -116,7 +153,7 @@ export async function fetchPreview(
         dispatcher,
         redirect: "manual",
         signal,
-        headers: { "user-agent": "Mozilla/5.0 (compatible; LinkPreview/1.0)", accept: "text/html", "accept-language": "ru,en;q=0.8" },
+        headers: { "user-agent": "Mozilla/5.0 (compatible; LinkPreview/1.0)", accept: "text/html", "accept-language": "en-US,en;q=0.9,ru;q=0.8" },
       });
       if (res.status >= 300 && res.status < 400) {
         const next = res.headers.get("location");
@@ -128,13 +165,13 @@ export async function fetchPreview(
         await res.body?.cancel();
         return null;
       }
-      // читаем не больше 512 КБ: метаданные лежат в начале страницы
+      // обычно метаданные лежат в начале, но у больших магазинов картинка и цена встречаются после 1 МБ
       const chunks: Uint8Array[] = [];
       let size = 0;
       for await (const chunk of res.body) {
         chunks.push(chunk as Uint8Array);
         size += (chunk as Uint8Array).length;
-        if (size > 512 * 1024) break;
+        if (size > MAX_BYTES) break;
       }
       return parseMeta(Buffer.concat(chunks).toString("utf8"), url.toString());
     }

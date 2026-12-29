@@ -1,7 +1,7 @@
 import { Bot, type Context, InlineKeyboard } from "grammy";
 import { db } from "./db";
 import { fmtDate, money, safeUrl } from "./format";
-import { fetchPreview, type LinkPreview } from "./link-preview";
+import { fetchPreview, parsePrice, type LinkPreview } from "./link-preview";
 import { hashToken, newToken } from "./tokens";
 
 export type BotDeps = {
@@ -203,14 +203,16 @@ export function createBot({ token, appUrl, preview = fetchPreview, botInfo, now 
     }
     // слова рядом со ссылкой важнее заголовка страницы: человек сам назвал желание
     const own = text.replace(rawUrl!, "").replace(/\s+/g, " ").trim();
+    // одно число рядом со ссылкой («19.02», «$120») — это цена, а не название
+    const ownPrice = /^\$?\s*\d[\d\s.,]*\$?$/.test(own) ? parsePrice(own) : null;
     const p = await preview(link.url).catch(() => null);
     await saveWish(ctx, me, {
-      title: (own.length >= 3 ? own : p?.title || `Товар с ${link.site}`).slice(0, 200),
+      title: (own.length >= 3 && ownPrice === null ? own : p?.title || `Товар с ${link.site}`).slice(0, 200),
       description: p?.description ?? null,
       url: link.url.slice(0, 2000),
       site: link.site.slice(0, 200),
       image_path: p?.image ?? null,
-      price: p?.price ?? null,
+      price: ownPrice ?? p?.price ?? null,
     });
   });
 
