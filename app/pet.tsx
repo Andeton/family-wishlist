@@ -52,7 +52,7 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
       if (!p.el.isConnected) return false;
       const r = rect(p);
       if (r.w < 44 || r.y < 76 || r.y > floorY() - 34 || r.x + r.w < 30 || r.x > innerWidth - 30) return false;
-      if (p.box) { const b = p.box.getBoundingClientRect(); if (r.y < b.top + 44 || r.y > b.bottom - 6) return false; }
+      if (p.box) { const b = p.box.getBoundingClientRect(); if (r.y < b.top - 2 || r.y > b.bottom - 6) return false; } // верхний край виден в прокручиваемой области; верхний ряд карточек тоже годится
       return true;
     };
     /** Всё, на чём сейчас можно стоять. */
@@ -202,13 +202,15 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
         // положение на экране и обрезка: за краем карточки и за границей прокручиваемой области
         const left = s.pos.x - SIZE / 2, top = s.pos.y + s.off - FOOT;
         node.style.transform = `translate3d(${left.toFixed(1)}px,${top.toFixed(1)}px,0)`;
-        let ct = 0, cb = 0;
+        const ct = 0; let cb = 0;
         const riding = !s.held && s.plat.box && !(s.step && (s.step.kind === "jump" || s.step.kind === "fall" || s.step.kind === "climb"));
-        if (riding) { const b = s.plat.box!.getBoundingClientRect(); ct = Math.max(0, b.top - top); cb = Math.max(0, top + SIZE - b.bottom); }
+        if (riding) { const b = s.plat.box!.getBoundingClientRect(); cb = Math.max(0, top + SIZE - b.bottom); } // сверху не обрезаем: на верхнем ряду голова заходит на шапку доски
         if (s.clip) cb = Math.max(cb, SIZE - (FOOT - s.off) + 1);
         const clip = ct || cb ? `inset(${ct.toFixed(0)}px 0 ${cb.toFixed(0)}px 0)` : "";
         if (node.style.clipPath !== clip) node.style.clipPath = clip;
         if (node.dataset.mode !== mode) node.dataset.mode = mode;
+        const on = s.plat.el ? (s.plat.el.classList.contains("pin") ? "card" : "ui") : "floor";
+        if (node.dataset.on !== on) node.dataset.on = on;
         const ground = !s.held && !s.clip && mode !== "jump" && mode !== "fall" && mode !== "up" && mode !== "down" ? "1" : "";
         if (node.dataset.ground !== ground) node.dataset.ground = ground;
         if (node.style.visibility) node.style.visibility = "";
