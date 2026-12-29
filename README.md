@@ -55,10 +55,10 @@ tests/                  тесты
 prototype/              исходный статический прототип
 ```
 
-## Развёртывание (ещё не выполнялось)
+## Развёртывание
 
-1. Supabase: применить миграцию из `supabase/migrations`, взять строку подключения Transaction pooler.
-2. Vercel: переменные `DATABASE_URL`, `SESSION_SECRET`, `TELEGRAM_BOT_TOKEN`, `APP_URL`.
+- **Supabase**: проект `family-wishlist` (регион us-east-1), обе миграции применены. Новые миграции кладите в `supabase/migrations` и применяйте к проекту.
+- **Vercel**: ещё не развёрнуто. Понадобятся переменные `DATABASE_URL` (строка Transaction pooler из Supabase: Connect → Transaction pooler), `SESSION_SECRET`, `TELEGRAM_BOT_TOKEN`, `APP_URL`.
 
 ## Фотографии
 
