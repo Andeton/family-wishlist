@@ -5,6 +5,7 @@ import { hash } from "@/lib/format";
 import type { ActionResult, Layout, Place, Wish } from "@/lib/types";
 import * as act from "./actions";
 import { useT } from "./lang";
+import Pet, { type PetRect } from "./pet";
 
 type Box = { x: number; y: number; w: number }; // пиксели
 type Drag = { id: string; mode: "move" | "size"; px: number; py: number; box: Box; moved: boolean };
@@ -16,12 +17,14 @@ const NARROW = 700; // уже этого доска считается теле�
  * колонками; перетащенная запоминает место и ширину в долях ширины доски.
  * Мышью карточки двигаются всегда, пальцем только в режиме «Расставить», чтобы не мешать прокрутке.
  */
-export default function Board({ wishes, color, card, onOpen, run }: {
+export default function Board({ wishes, color, card, onOpen, run, pet }: {
   wishes: Wish[];
   color: (w: Wish) => string;
   card: (w: Wish) => ReactNode;
   onOpen: (id: string) => void;
   run: (fn: () => Promise<ActionResult>) => void;
+  /** Питомец доски (в теме «Кьюткор»): что делать по его кнопке «добавить желание». */
+  pet?: () => void;
 }) {
   const { T } = useT();
   const cork = useRef<HTMLDivElement>(null);
@@ -33,6 +36,7 @@ export default function Board({ wishes, color, card, onOpen, run }: {
   const [local, setLocal] = useState<Record<string, Place>>({}); // ключ: раскладка + id
   const [active, setActive] = useState<string | null>(null);
   const [arrange, setArrange] = useState(false);
+  const rects = useRef<PetRect[]>([]);
 
   // размеры доски и карточек: от них зависят колонки и высота доски
   useLayoutEffect(() => {
@@ -82,6 +86,11 @@ export default function Board({ wishes, color, card, onOpen, run }: {
     const b = boxes.get(w.id);
     if (b) height = Math.max(height, b.y + (heights[w.id] ?? b.w * 1.25) + 30);
   }
+  // питомец читает положения карточек на каждом кадре
+  useLayoutEffect(() => {
+    rects.current = wishes.flatMap((w) => { const b = boxes.get(w.id); return b ? [{ id: w.id, x: b.x, y: b.y, w: b.w, h: heights[w.id] ?? b.w * 1.25 }] : []; });
+  });
+
   // порядок наложения: кого трогали позже, тот выше
   const order = wishes.filter((w) => placeOf(w)).sort((a, b) => placeOf(a)!.t - placeOf(b)!.t).map((w) => w.id);
 
@@ -146,6 +155,7 @@ export default function Board({ wishes, color, card, onOpen, run }: {
             );
           })}
           {!wishes.length && <p className="hand empty">{T.boardEmpty}</p>}
+          {pet && wishes.length > 0 && <Pet rects={rects} onAdd={pet} />}
         </div>
       </div>
       {wishes.length > 0 && (

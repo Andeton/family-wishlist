@@ -153,6 +153,7 @@ export default function WishApp({ me, members, wishes, links, today }: { me: Mem
             color={(w) => owner(w).color}
             onOpen={setSel}
             run={run}
+            pet={theme === "cute" ? () => setModal("add") : undefined}
             card={(w) => (
               <>
                 <i className={w.kind === "experience" && w.image ? "washi" : "head"} />
