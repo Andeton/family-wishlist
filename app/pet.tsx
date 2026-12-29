@@ -8,13 +8,17 @@ type Plat = { el: Element | null; box: Element | null };
 type R = { x: number; y: number; w: number };
 type Pt = { x: number; y: number };
 type Step =
-  | { kind: "walk"; u: number }
+  | { kind: "walk"; u: number; fast?: boolean }
+  | { kind: "do"; run: () => void }
+  | { kind: "paw" | "bark" | "spin" | "flip"; ms: number }
   | { kind: "jump" | "fall"; to: Plat; u: number }
   | { kind: "climb"; to: Plat; u: number; via: "ladder" | "rope"; from: Plat; fromU: number }
   | { kind: "idle" | "sit" | "sleep" | "happy" | "eat"; ms: number }
   | { kind: "hide"; ms: number; u2: number };
-type Act = "pat" | "treat" | "sleep" | "wake";
-type Menu = { x: number; y: number; below: boolean; asleep: boolean };
+type Trick = "sit" | "paw" | "bark" | "spin" | "flip" | "fetch";
+type Act = "pat" | "treat" | "sleep" | "wake" | Trick;
+const TRICKS: Trick[] = ["sit", "paw", "bark", "spin", "flip", "fetch"];
+type Menu = { x: number; y: number; below: boolean; asleep: boolean; tricks?: boolean };
 
 const SIZE = 150; // холст питомца, пикселей
 const FOOT = 107; // где на холсте подошвы
@@ -32,8 +36,9 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
   const el = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const prop = useRef<HTMLDivElement>(null);
+  const boneEl = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
-  const [fx, setFx] = useState<{ key: number; kind: "hearts" | "cookie" } | null>(null);
+  const [fx, setFx] = useState<{ key: number; kind: "hearts" | "cookie" | "bark" } | null>(null);
   const api = useRef<{ act: (a: Act) => void; down: (e: RPointerEvent) => void; move: (e: RPointerEvent) => void; up: (e: RPointerEvent) => void; resume: () => void } | null>(null);
 
   useEffect(() => {
@@ -71,7 +76,7 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
 
     const s = {
       plat: FLOOR, u: 0.5, dir: 1, pos: { x: innerWidth / 2, y: floorY() } as Pt, plan: [] as Step[], step: null as Step | null,
-      t0: 0, until: 0, from: { x: 0, y: 0 } as Pt, held: false, paused: false, mode: "idle", sitUntil: 0, off: 0, clip: false, air: 0, land: 0, swing: 0, shifted: false,
+      t0: 0, until: 0, from: { x: 0, y: 0 } as Pt, held: false, paused: false, mode: "idle", sitUntil: 0, off: 0, clip: false, air: 0, land: 0, swing: 0, shifted: false, lift: 0, bone: false,
     };
     const drag = { on: false, px: 0, py: 0, moved: false, lx: 0 };
 
@@ -117,8 +122,9 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
       return stroll(r);
     };
     const begin = (st: Step, now: number) => {
+      if (st.kind === "do") { st.run(); s.step = null; return; }
       s.step = st; s.t0 = now; s.from = { ...s.pos }; s.shifted = false;
-      if (st.kind === "idle" || st.kind === "sit" || st.kind === "sleep" || st.kind === "happy" || st.kind === "eat" || st.kind === "hide") s.until = now + st.ms;
+      if ("ms" in st) s.until = now + st.ms;
       if (st.kind === "jump" || st.kind === "fall" || st.kind === "climb") {
         if (!usable(st.to)) { s.step = null; s.plan = []; return; }
         const to = at(rect(st.to), st.u), d = Math.hypot(to.x - s.from.x, to.y - s.from.y);
@@ -149,7 +155,7 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
         const dt = Math.min(0.064, (now - last) / 1000); last = now;
         if (document.hidden) return;
         let mode = "idle", yaw = 0;
-        s.land = Math.max(0, s.land - dt * 5);
+        s.land = Math.max(0, s.land - dt * 5); s.lift = 0;
         if (s.held) { mode = "held"; s.off = 0; s.clip = false; }
         else {
           // опора пропала или уехала за край: спрыгиваем на ближайшую видимую
@@ -167,7 +173,7 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
             const w = span(r), goal = st.u;
             if (s.paused) { mode = "wait"; }
             else if (w < 2 || Math.abs(goal - s.u) * w < 1) { s.u = w < 2 ? s.u : goal; s.step = null; }
-            else { s.dir = goal > s.u ? 1 : -1; s.u += (s.dir * SPEED * dt) / w; if ((goal - s.u) * s.dir < 0) s.u = goal; mode = "walk"; yaw = s.dir * 1.15; }
+            else { s.dir = goal > s.u ? 1 : -1; s.u += (s.dir * SPEED * (st.fast ? 2.5 : 1) * dt) / w; if ((goal - s.u) * s.dir < 0) s.u = goal; mode = st.fast ? "run" : "walk"; yaw = s.dir * 1.15; }
             s.pos = at(r, s.u);
           } else if (st.kind === "jump" || st.kind === "fall" || st.kind === "climb") {
             if (!st.to.el?.isConnected && st.to.el) { s.step = null; s.plan = []; showProp(null); s.plat = FLOOR; s.u = uAt(rect(FLOOR), s.pos.x); }
@@ -192,15 +198,17 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
             else { s.off = DUCK * 0.4 * (1 - ease((e - 5200) / 600)); mode = "jump"; s.air = 0.3; }
             s.pos = at(r, s.u);
             if (now >= s.until) { s.step = null; s.off = 0; s.clip = false; s.land = 0.6; }
-          } else {
+          } else if (st.kind !== "do") {
             s.pos = at(r, s.u); mode = st.kind;
-            if (now >= s.until) s.step = null;
+            if (st.kind === "flip") { const p = Math.min(1, (now - s.t0) / (s.until - s.t0)); s.air = p; s.lift = Math.sin(Math.PI * p) * 46; yaw = s.dir * 1.15; }
+            if (st.kind === "paw") yaw = 0.35;
+            if (now >= s.until) { s.step = null; if (st.kind === "flip") s.land = 1; }
           }
         }
         s.mode = mode;
         s.swing *= 0.9;
         // положение на экране и обрезка: за краем карточки и за границей прокручиваемой области
-        const left = s.pos.x - SIZE / 2, top = s.pos.y + s.off - FOOT;
+        const left = s.pos.x - SIZE / 2, top = s.pos.y + s.off - s.lift - FOOT;
         node.style.transform = `translate3d(${left.toFixed(1)}px,${top.toFixed(1)}px,0)`;
         const ct = 0; let cb = 0;
         const riding = !s.held && s.plat.box && !(s.step && (s.step.kind === "jump" || s.step.kind === "fall" || s.step.kind === "climb"));
@@ -211,10 +219,10 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
         if (node.dataset.mode !== mode) node.dataset.mode = mode;
         const on = s.plat.el ? (s.plat.el.classList.contains("pin") ? "card" : "ui") : "floor";
         if (node.dataset.on !== on) node.dataset.on = on;
-        const ground = !s.held && !s.clip && mode !== "jump" && mode !== "fall" && mode !== "up" && mode !== "down" ? "1" : "";
+        const ground = !s.held && !s.clip && mode !== "jump" && mode !== "fall" && mode !== "up" && mode !== "down" && mode !== "flip" ? "1" : "";
         if (node.dataset.ground !== ground) node.dataset.ground = ground;
         if (node.style.visibility) node.style.visibility = "";
-        pet.pose({ mode, t: now / 1000, yaw, air: s.air, swing: s.swing, land: s.land }, dt);
+        pet.pose({ mode, t: now / 1000, yaw, air: s.air, swing: s.swing, land: s.land, bone: s.bone, dir: s.dir }, dt);
         renderer.render(scene, cam);
       };
       raf = requestAnimationFrame(frame);
@@ -226,6 +234,29 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
           if (a === "treat") { s.plan = [{ kind: "eat", ms: 1700 }, { kind: "happy", ms: 1000 }]; setFx({ key: Date.now(), kind: "cookie" }); }
           if (a === "sleep") s.plan = [{ kind: "sleep", ms: 20000 }];
           if (a === "wake") { s.plan = [{ kind: "happy", ms: 900 }]; pet.twirl(); }
+          const bn = boneEl.current;
+          s.bone = false; if (bn) bn.dataset.on = "";
+          if (a === "sit") s.plan = [{ kind: "sit", ms: 3200 }, { kind: "happy", ms: 700 }];
+          if (a === "paw") s.plan = [{ kind: "sit", ms: 500 }, { kind: "paw", ms: 2400 }, { kind: "happy", ms: 700 }];
+          if (a === "bark") s.plan = [{ kind: "do", run: () => setFx({ key: Date.now(), kind: "bark" }) }, { kind: "bark", ms: 1500 }];
+          if (a === "spin") s.plan = [{ kind: "spin", ms: 1500 }, { kind: "happy", ms: 700 }];
+          if (a === "flip") s.plan = [{ kind: "sit", ms: 350 }, { kind: "flip", ms: 800 }, { kind: "happy", ms: 800 }];
+          if (a === "fetch" && bn) {
+            // косточка летит вдоль опоры; пёс бежит за ней, несёт в зубах обратно и кладёт
+            const r = rect(s.plat), w = Math.max(1, span(r)), reach = Math.min(1, 230 / w);
+            const home = s.u, far = home + reach <= 1 ? (home - reach >= 0 && Math.random() < 0.5 ? home - reach : home + reach) : Math.max(0, home - reach);
+            const from = at(r, home), to = at(r, far);
+            bn.style.transition = "none"; bn.style.left = from.x + "px"; bn.style.top = from.y - 62 + "px"; bn.dataset.on = "fly";
+            void bn.offsetWidth; // стартовое место должно примениться до начала полёта
+            bn.style.transition = ""; bn.style.left = to.x + "px"; bn.style.top = to.y - 10 + "px";
+            s.plan = [
+              { kind: "idle", ms: 650 }, { kind: "walk", u: far, fast: true },
+              { kind: "do", run: () => { bn.dataset.on = ""; s.bone = true; } }, { kind: "idle", ms: 300 },
+              { kind: "walk", u: home, fast: true },
+              { kind: "do", run: () => { s.bone = false; const d = at(rect(s.plat), s.u); bn.style.transition = "none"; bn.style.left = d.x + s.dir * 34 + "px"; bn.style.top = d.y - 10 + "px"; bn.dataset.on = "lie"; setTimeout(() => { bn.dataset.on = ""; }, 2600); } },
+              { kind: "happy", ms: 1400 },
+            ];
+          }
           if (s.step && (s.step.kind === "jump" || s.step.kind === "climb" || s.step.kind === "fall")) return; // сначала закончит движение
           s.step = null; s.off = 0; s.clip = false;
         },
@@ -284,6 +315,7 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
   return (
     <>
       <div ref={prop} className="pet3prop" aria-hidden />
+      <div ref={boneEl} className="pet3bone" aria-hidden>🦴</div>
       <div ref={el} className="pet3" data-mode="idle" style={{ visibility: "hidden" }}>
         <i className="petshadow" aria-hidden />
         <canvas ref={canvas} width={SIZE} height={SIZE} aria-hidden />
@@ -301,16 +333,26 @@ export default function Pet({ onAdd }: { onAdd: () => void }) {
         />
         {fx && (
           <span key={fx.key} className={"pet3fx " + fx.kind} aria-hidden onAnimationEnd={(e) => { if (e.target === e.currentTarget) setFx(null); }}>
-            {fx.kind === "hearts" ? <><i>♥</i><i>♥</i><i>♥</i></> : <i>🍪</i>}
+            {fx.kind === "hearts" ? <><i>♥</i><i>♥</i><i>♥</i></> : fx.kind === "bark" ? <><i>{T.pet.woof}</i><i>{T.pet.woof}</i><i>{T.pet.woof}</i></> : <i>🍪</i>}
           </span>
         )}
       </div>
       {menu && (
         <div className={"pet3menu" + (menu.below ? " below" : "")} role="menu" style={{ left: menu.x, top: menu.y }}>
-          <button role="menuitem" className="main" onClick={() => { close(); onAdd(); }}>{T.pet.add}</button>
-          <button role="menuitem" onClick={() => act("pat")}>{T.pet.pat}</button>
-          <button role="menuitem" onClick={() => act("treat")}>{T.pet.treat}</button>
-          <button role="menuitem" onClick={() => act(menu.asleep ? "wake" : "sleep")}>{menu.asleep ? T.pet.wake : T.pet.sleep}</button>
+          {menu.tricks ? (
+            <>
+              <button role="menuitem" className="back" onClick={() => setMenu({ ...menu, tricks: false })}>{T.pet.back}</button>
+              <div className="tricks">{TRICKS.map((k) => <button key={k} role="menuitem" onClick={() => act(k)}>{T.pet.tricks[k]}</button>)}</div>
+            </>
+          ) : (
+            <>
+              <button role="menuitem" className="main" onClick={() => { close(); onAdd(); }}>{T.pet.add}</button>
+              <button role="menuitem" onClick={() => setMenu({ ...menu, tricks: true })}>{T.pet.commands}</button>
+              <button role="menuitem" onClick={() => act("pat")}>{T.pet.pat}</button>
+              <button role="menuitem" onClick={() => act("treat")}>{T.pet.treat}</button>
+              <button role="menuitem" onClick={() => act(menu.asleep ? "wake" : "sleep")}>{menu.asleep ? T.pet.wake : T.pet.sleep}</button>
+            </>
+          )}
         </div>
       )}
     </>

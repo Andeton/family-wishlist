@@ -629,3 +629,11 @@ body.scroll{overflow:auto}
 @keyframes p-pop{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.pet3::after,[data-theme="cute"] .app::before{animation:none!important}}
 .petkind{grid-template-columns:1fr 1fr}
+.pet3fx.bark i{font:800 12px/1 var(--f-ui);color:#e2789c;white-space:nowrap;left:8px}
+.pet3fx.bark i:nth-child(2){left:-44px;animation-delay:.45s;font-size:11px}
+.pet3fx.bark i:nth-child(3){left:14px;animation-delay:.9s;font-size:13px}
+.pet3menu .tricks{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.pet3menu .back{color:var(--mute);font-weight:600}
+.pet3bone{position:fixed;z-index:45;font:400 19px/1 system-ui,sans-serif;margin:-10px 0 0 -10px;pointer-events:none;opacity:0;transition:left .6s cubic-bezier(.2,.7,.4,1),top .6s cubic-bezier(.5,-0.6,.7,1),opacity .15s}
+.pet3bone[data-on="fly"]{opacity:1;animation:p-bonespin .6s linear}
+.pet3bone[data-on="lie"]{opacity:1}
