@@ -13,6 +13,8 @@ type View = "board" | "cloud" | "list";
 type Sort = "due" | "added" | "price";
 type Who = { name: string; color: string };
 
+/** Образец каждой темы в выборе оформления: фон и акцент. */
+const SWATCH: Record<Theme, [string, string]> = { cork: ["#b98a5a", "#f2b861"], cutout: ["#efe8d9", "#c2311d"], galaxy: ["#060914", "#9db8ff"], aurora: ["#16304a", "#7ee0c3"], arcade: ["#0a0613", "#ffd23f"], cute: ["#fbe2ec", "#e2789c"] };
 const FAM_COLOR = "#f0c66a";
 const VIEWS: View[] = ["board", "cloud", "list"];
 const cvar = (c: string) => ({ "--c": c }) as CSSProperties;
@@ -416,8 +418,15 @@ function FamilyModal({ me, members, links, theme, pickTheme, counts, run, close 
         </div>
       ))}
 
-      <label className="cap" htmlFor="thSel">{T.themeCap}</label>
-      <select id="thSel" value={theme} onChange={(e) => pickTheme(e.target.value as Theme)}>{THEMES.map((k) => <option key={k} value={k}>{T.themes[k]}</option>)}</select>
+      <p className="cap" id="thCap">{T.themeCap}</p>
+      <div className="themes" role="radiogroup" aria-labelledby="thCap">
+        {THEMES.map((k) => (
+          <button key={k} type="button" role="radio" aria-checked={theme === k} onClick={() => pickTheme(k)}>
+            <i style={{ background: SWATCH[k][0], borderColor: SWATCH[k][1] }} />
+            <span>{T.themes[k]}</span>
+          </button>
+        ))}
+      </div>
       <p className="cap">{T.langNote}</p>
       <div className="btns"><form action={act.logout} style={{ flex: 1, display: "flex" }}><button className="btn" style={{ flex: 1 }}>{T.logout}</button></form><button className="btn" onClick={close}>{T.close}</button></div>
     </Modal>
