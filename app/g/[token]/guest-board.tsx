@@ -4,7 +4,7 @@ import { type CSSProperties, useEffect, useState, useTransition } from "react";
 import { guestReserve } from "@/app/actions";
 import { fmtShort, hash, money } from "@/lib/format";
 import { type Lang, ui } from "@/lib/i18n";
-import type { GuestWish, Theme } from "@/lib/types";
+import { type GuestWish, THEME_BAR, type Theme } from "@/lib/types";
 
 export default function GuestBoard({ token, wishes, color, allowReserve, lang, theme }: { token: string; wishes: GuestWish[]; color: string; allowReserve: boolean; lang: Lang; theme: Theme }) {
   const T = ui(lang);
@@ -24,6 +24,7 @@ export default function GuestBoard({ token, wishes, color, allowReserve, lang, t
 
   return (
     <>
+      <meta name="theme-color" content={THEME_BAR[theme]} />
       {error && <p className="err" role="alert">{error}</p>}
       <div className="frame">
         <div className="cork">

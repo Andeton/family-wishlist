@@ -381,8 +381,8 @@ body.scroll{overflow:auto}
 [data-theme="arcade"] .boxes i.on{background:var(--lamp)}
 [data-theme="arcade"] .stamp{transform:none;top:8%;right:-4px;border:0;border-radius:0;background:var(--stamp);color:#fff;box-shadow:3px 3px 0 #000;font-family:var(--f-hand);letter-spacing:0}
 [data-theme="arcade"] .th.note{background:#140b25;color:var(--c);border:2px solid var(--c);transform:none;font:400 16px var(--f-hand)}
-[data-theme="arcade"] .cork.free .hand{font-size:clamp(7px,5.4cqw,30px)}
-[data-theme="arcade"] .cork.free .sticky .hand{font-size:clamp(7px,6cqw,34px)}
+[data-theme="arcade"] .cork.free .hand{font-size:clamp(9px,6.2cqw,30px)}
+[data-theme="arcade"] .cork.free .sticky .hand{font-size:clamp(9px,6.6cqw,34px)}
 [data-theme="arcade"] .cork.free .stamp{font-size:clamp(6px,4cqw,20px)}
 [data-theme="arcade"] .hand{font-size:11px}
 [data-theme="arcade"] .sticky .hand{font-size:12px}

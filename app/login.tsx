@@ -31,6 +31,7 @@ export default function Login() {
 
   return (
     <main className="gate">
+      <meta name="theme-color" content="#14110e" />
       <Script src="https://telegram.org/js/telegram-web-app.js" strategy="afterInteractive" onLoad={tryTelegram} />
       <h1>{T.brand}</h1>
       <p>{T.login[state]}</p>

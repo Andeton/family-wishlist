@@ -1,4 +1,4 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
 import { Caveat, Golos_Text, Playfair_Display, Press_Start_2P, PT_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -14,7 +14,6 @@ export const metadata: Metadata = {
   description: "Семейный вишлист · Family wishlist",
   robots: { index: false, follow: false },
 };
-export const viewport: Viewport = { themeColor: "#14110e" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

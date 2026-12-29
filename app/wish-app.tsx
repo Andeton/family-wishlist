@@ -3,7 +3,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useState, useTransition } from "react";
 import { ui } from "@/lib/i18n";
 import { fmtDate, fmtShort, money, relDays } from "@/lib/format";
-import { type ActionResult, type GuestLink, type Member, THEMES, type Theme, type Wish } from "@/lib/types";
+import { type ActionResult, type GuestLink, type Member, THEME_BAR, THEMES, type Theme, type Wish } from "@/lib/types";
 import * as act from "./actions";
 import Board from "./board";
 import Cloud from "./cloud";
@@ -28,7 +28,25 @@ export default function WishApp({ me, members, wishes, links, today }: { me: Mem
   const [pending, start] = useTransition();
   const lang = me.lang, T = ui(lang);
   const [theme, setThemeState] = useState<Theme>(me.theme);
-  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    // полоса браузера и шапка окна Telegram — в цвет темы, иначе над светлой темой остаётся тёмная полоса
+    const css = getComputedStyle(document.documentElement);
+    const panel = css.getPropertyValue("--panel").trim(), bg = css.getPropertyValue("--bg").trim();
+    type Tg = { setHeaderColor?: (c: string) => void; setBackgroundColor?: (c: string) => void; setBottomBarColor?: (c: string) => void; expand?: () => void };
+    const w = window as Window & { Telegram?: { WebApp?: Tg }; TelegramWebviewProxy?: unknown };
+    const paint = () => {
+      const tg = w.Telegram?.WebApp;
+      try { tg?.setHeaderColor?.(panel); tg?.setBackgroundColor?.(bg); tg?.setBottomBarColor?.(panel); } catch { /* старый клиент Telegram не знает этих методов */ }
+    };
+    if (w.Telegram?.WebApp) return paint();
+    // вошедшему по сохранённой сессии скрипт Telegram ещё не загружен; вне Telegram он не нужен
+    if (!w.TelegramWebviewProxy && !location.hash.includes("tgWebApp")) return;
+    let el = document.querySelector<HTMLScriptElement>("script[data-tg]");
+    if (!el) { el = document.createElement("script"); el.src = "https://telegram.org/js/telegram-web-app.js"; el.dataset.tg = "1"; document.head.append(el); }
+    el.addEventListener("load", paint);
+    return () => el.removeEventListener("load", paint);
+  }, [theme]);
   const FAM: Who = { name: T.wholeFamily, color: FAM_COLOR };
   // язык выбирают в боте; страница собрана заранее, поэтому язык документа ставим здесь
   useEffect(() => { document.documentElement.lang = lang; document.title = T.brand; }, [lang, T.brand]);
@@ -94,6 +112,7 @@ export default function WishApp({ me, members, wishes, links, today }: { me: Mem
 
   return (
     <LangContext value={lang}>
+      <meta name="theme-color" content={THEME_BAR[theme]} />
     <div className={"app" + (selected ? " has-detail" : "")}>
       <header className="bar">
         <div className="brand">{T.brand}</div>
