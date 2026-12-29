@@ -424,6 +424,9 @@ body.scroll{overflow:auto}
 [data-theme="cute"] .bar{background:rgba(255,247,250,.86);backdrop-filter:blur(8px)}
 [data-theme="cute"] .sub{background:linear-gradient(rgba(253,238,244,.8),rgba(253,238,244,.55))}
 [data-theme="cute"] .cork{box-shadow:none;border:0;background:none}
+/* в облаке фон спокойный: цветёт только само дерево */
+[data-theme="cute"] canvas.cloud{background:linear-gradient(180deg,#fef6f9,#fbe6ee 70%,#f9d9e5)}
+[data-theme="cute"] .stage>.hint{color:var(--ink-2);text-shadow:0 0 6px #fff}
 [data-theme="cute"] .row{background:rgba(255,253,253,.78)}
 [data-theme="cute"] .rhead{background:rgba(255,247,250,.8);border-radius:12px}
 /* лепестки летят по фону, под карточками, и не закрывают текст */

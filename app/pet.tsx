@@ -179,7 +179,7 @@ export default function Pet({ rects, onAdd }: { rects: RefObject<PetRect[]>; onA
             if (m) { s.paused = false; return null; }
             s.paused = true;
             const W = cork.clientWidth, v = view();
-            return { side: s.pos.x < 120 ? "l" : s.pos.x > W - 120 ? "r" : "c", below: s.pos.y - v.top < 230, asleep: s.mode === "sleep" };
+            return { side: s.pos.x < 120 ? "l" : s.pos.x > W - 120 ? "r" : "c", below: s.pos.y - v.top < S() + 250, asleep: s.mode === "sleep" };
           });
           return;
         }
