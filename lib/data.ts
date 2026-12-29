@@ -1,7 +1,14 @@
 import { db } from "./db";
+import { hash } from "./format";
 import type { GuestLink, GuestWish, Member, Wish } from "./types";
 
 const num = (v: string | null) => (v === null ? null : Number(v));
+
+/** Адрес картинки для браузера. Фото, присланные боту, отдаёт наш маршрут /img. */
+export function imageSrc(id: string, path: string | null) {
+  if (!path) return null;
+  return path.startsWith("tg:") ? `/img/${id}?v=${hash(path).toString(36)}` : path;
+}
 
 export async function getMember(id: string): Promise<(Member & { familyId: string; familyName: string }) | null> {
   const rows = await db()`
@@ -38,7 +45,7 @@ export async function getWishes(viewerId: string): Promise<Wish[]> {
     description: w.description,
     url: w.url,
     site: w.site,
-    image: w.image_path,
+    image: imageSrc(w.id, w.image_path),
     price: num(w.price),
     priority: w.priority,
     due: w.due,
@@ -90,7 +97,7 @@ export async function getGuestView(tokenHash: Buffer) {
     description: w.description,
     url: w.url,
     site: w.site,
-    image: w.image_path,
+    image: imageSrc(w.id, w.image_path),
     price: num(w.price),
     due: w.due,
     reserved: w.reserved,
