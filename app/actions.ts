@@ -9,7 +9,7 @@ import { getMember } from "@/lib/data";
 import { safeUrl } from "@/lib/format";
 import { endSession, sessionMemberId, startSession } from "@/lib/session";
 import { hashToken, newToken } from "@/lib/tokens";
-import type { ActionResult } from "@/lib/types";
+import { type ActionResult, asTheme } from "@/lib/types";
 
 /** Сообщение для кода ошибки базы на языке человека. */
 const message = (lang: Lang, code: string) => (ui(lang).err as Record<string, string>)[code] ?? ui(lang).err.forbidden;
@@ -69,6 +69,12 @@ export async function placeWish(id: string, layout: string, x: number, y: number
     return { ok: false, error: E.forbidden };
   }
   return { ok: true };
+}
+
+/** Оформление выбирает каждый для себя. */
+export async function setTheme(theme: string) {
+  const value = asTheme(theme);
+  return run(null, (me) => db()`update members set theme = ${value} where id = ${me}`);
 }
 
 export const resetBoard = async (layout: string) => run(null, (me) => db()`select reset_board(${me}, ${String(layout)})`);

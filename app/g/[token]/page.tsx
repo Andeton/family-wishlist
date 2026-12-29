@@ -28,7 +28,7 @@ async function Guest({ params }: { params: Promise<{ token: string }> }) {
       <p>
         {view.allowReserve ? T.canReserve : T.viewOnly}
       </p>
-      <GuestBoard token={token} wishes={view.wishes} color={view.owner.color} allowReserve={view.allowReserve} lang={lang} />
+      <GuestBoard token={token} wishes={view.wishes} color={view.owner.color} allowReserve={view.allowReserve} lang={lang} theme={view.owner.theme} />
     </main>
   );
 }

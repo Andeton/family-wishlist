@@ -4,15 +4,17 @@ import { type CSSProperties, useEffect, useState, useTransition } from "react";
 import { guestReserve } from "@/app/actions";
 import { fmtShort, hash, money } from "@/lib/format";
 import { type Lang, ui } from "@/lib/i18n";
-import type { GuestWish } from "@/lib/types";
+import type { GuestWish, Theme } from "@/lib/types";
 
-export default function GuestBoard({ token, wishes, color, allowReserve, lang }: { token: string; wishes: GuestWish[]; color: string; allowReserve: boolean; lang: Lang }) {
+export default function GuestBoard({ token, wishes, color, allowReserve, lang, theme }: { token: string; wishes: GuestWish[]; color: string; allowReserve: boolean; lang: Lang; theme: Theme }) {
   const T = ui(lang);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   // страница гостя прокручивается целиком, в отличие от основного приложения
   useEffect(() => { document.body.classList.add("scroll"); return () => document.body.classList.remove("scroll"); }, []);
+  // гость видит список в оформлении владельца
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
 
   const reserve = (id: string) =>
     start(async () => {
@@ -48,7 +50,7 @@ export default function GuestBoard({ token, wishes, color, allowReserve, lang }:
               {w.reserved && <span className="stamp">{T.stampTaken}</span>}
             </div>
           ))}
-          {!wishes.length && <p className="hand" style={{ color: "#3a2a17" }}>{T.guest.empty}</p>}
+          {!wishes.length && <p className="hand empty">{T.guest.empty}</p>}
         </div>
       </div>
     </>

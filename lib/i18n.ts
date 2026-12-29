@@ -112,9 +112,8 @@ const ru = {
   linkRow: (from: string, until: string | null, hide: boolean, reserve: boolean) =>
     `от ${from} · ${until ? "до " + until : "без срока"}${hide ? " · без цен" : ""}${reserve ? " · с бронью" : ""}`,
   revoke: "Отозвать",
-  themeCap: "Оформление. Пока готово одно, остальные появятся позже.",
+  themeCap: "Оформление. У каждого своё.",
   themes: { cork: "Пробковая доска", cutout: "Вырезки из журналов", galaxy: "Фото-галактика", aurora: "Аврора и стекло", arcade: "Аркада" },
-  soon: " (скоро)",
   langNote: "Язык меняется в боте: команда /lang.",
   logout: "Выйти",
   boardEmpty: "Пока пусто. Добавьте первое желание.",
@@ -272,9 +271,8 @@ const en: Dict = {
   linkRow: (from, until, hide, reserve) =>
     `from ${from} · ${until ? "until " + until : "no expiry"}${hide ? " · no prices" : ""}${reserve ? " · reservable" : ""}`,
   revoke: "Revoke",
-  themeCap: "Theme. One is ready so far; more will come later.",
+  themeCap: "Theme. Everyone picks their own.",
   themes: { cork: "Cork board", cutout: "Magazine cutouts", galaxy: "Photo galaxy", aurora: "Aurora and glass", arcade: "Arcade" },
-  soon: " (soon)",
   langNote: "Change the language in the bot: /lang command.",
   logout: "Log out",
   boardEmpty: "Nothing here yet. Add your first wish.",

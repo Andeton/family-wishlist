@@ -3,7 +3,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useState, useTransition } from "react";
 import { ui } from "@/lib/i18n";
 import { fmtDate, fmtShort, money, relDays } from "@/lib/format";
-import type { ActionResult, GuestLink, Member, Wish } from "@/lib/types";
+import { type ActionResult, type GuestLink, type Member, THEMES, type Theme, type Wish } from "@/lib/types";
 import * as act from "./actions";
 import Board from "./board";
 import Cloud from "./cloud";
@@ -15,7 +15,6 @@ type Who = { name: string; color: string };
 
 const FAM_COLOR = "#f0c66a";
 const VIEWS: View[] = ["board", "cloud", "list"];
-const THEMES = [["cork", true], ["cutout", false], ["galaxy", false], ["aurora", false], ["arcade", false]] as const;
 const cvar = (c: string) => ({ "--c": c }) as CSSProperties;
 
 export default function WishApp({ me, members, wishes, links, today }: { me: Member; members: Member[]; wishes: Wish[]; links: GuestLink[]; today: string }) {
@@ -28,6 +27,8 @@ export default function WishApp({ me, members, wishes, links, today }: { me: Mem
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const lang = me.lang, T = ui(lang);
+  const [theme, setThemeState] = useState<Theme>(me.theme);
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   const FAM: Who = { name: T.wholeFamily, color: FAM_COLOR };
   // язык выбирают в боте; страница собрана заранее, поэтому язык документа ставим здесь
   useEffect(() => { document.documentElement.lang = lang; document.title = T.brand; }, [lang, T.brand]);
@@ -63,6 +64,9 @@ export default function WishApp({ me, members, wishes, links, today }: { me: Mem
       const r = await fn().catch(() => ({ ok: false, error: T.failed }) as const);
       if (!r.ok) setError(r.error);
     });
+
+  // атрибут меняем сразу в обработчике: облако при пересоздании читает цвета уже новой темы
+  const pickTheme = (t: Theme) => { document.documentElement.dataset.theme = t; setThemeState(t); run(() => act.setTheme(t)); };
 
   function status(w: Wish) {
     if (w.done) return { l: T.st.done, c: "free" };
@@ -113,6 +117,7 @@ export default function WishApp({ me, members, wishes, links, today }: { me: Mem
         {view === "cloud" && (
           <>
             <Cloud
+              key={theme}
               sel={selected?.id ?? null}
               onSelect={setSel}
               nodes={active.map((w) => ({
@@ -175,7 +180,7 @@ export default function WishApp({ me, members, wishes, links, today }: { me: Mem
       </nav>
 
       {modal === "add" && <AddModal close={() => setModal(null)} />}
-      {modal === "family" && <FamilyModal me={me} members={members} links={links} counts={(id) => active.filter((w) => (id ? w.ownerId === id : !w.ownerId)).length} run={run} close={() => setModal(null)} />}
+      {modal === "family" && <FamilyModal me={me} members={members} links={links} theme={theme} pickTheme={pickTheme} counts={(id) => active.filter((w) => (id ? w.ownerId === id : !w.ownerId)).length} run={run} close={() => setModal(null)} />}
       {error && <div className="toast" role="alert">{error}</div>}
     </div>
     </LangContext>
@@ -344,8 +349,8 @@ function AddModal({ close }: { close: () => void }) {
   );
 }
 
-function FamilyModal({ me, members, links, counts, run, close }: {
-  me: Member; members: Member[]; links: GuestLink[]; counts: (id: string | null) => number;
+function FamilyModal({ me, members, links, theme, pickTheme, counts, run, close }: {
+  me: Member; members: Member[]; links: GuestLink[]; theme: Theme; pickTheme: (t: Theme) => void; counts: (id: string | null) => number;
   run: (fn: () => Promise<ActionResult>) => void; close: () => void;
 }) {
   const { lang, T } = useT();
@@ -392,7 +397,7 @@ function FamilyModal({ me, members, links, counts, run, close }: {
       ))}
 
       <label className="cap" htmlFor="thSel">{T.themeCap}</label>
-      <select id="thSel" defaultValue="cork">{THEMES.map(([k, ready]) => <option key={k} value={k} disabled={!ready}>{T.themes[k]}{ready ? "" : T.soon}</option>)}</select>
+      <select id="thSel" value={theme} onChange={(e) => pickTheme(e.target.value as Theme)}>{THEMES.map((k) => <option key={k} value={k}>{T.themes[k]}</option>)}</select>
       <p className="cap">{T.langNote}</p>
       <div className="btns"><form action={act.logout} style={{ flex: 1, display: "flex" }}><button className="btn" style={{ flex: 1 }}>{T.logout}</button></form><button className="btn" onClick={close}>{T.close}</button></div>
     </Modal>

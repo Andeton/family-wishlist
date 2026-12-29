@@ -145,7 +145,7 @@ export default function Board({ wishes, color, card, onOpen, run }: {
               </button>
             );
           })}
-          {!wishes.length && <p className="hand" style={{ color: "#3a2a17" }}>{T.boardEmpty}</p>}
+          {!wishes.length && <p className="hand empty">{T.boardEmpty}</p>}
         </div>
       </div>
       {wishes.length > 0 && (

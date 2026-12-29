@@ -1,5 +1,10 @@
+export const THEMES = ["cork", "cutout", "galaxy", "aurora", "arcade"] as const;
+export type Theme = (typeof THEMES)[number];
+export const asTheme = (v: unknown): Theme => (THEMES as readonly unknown[]).includes(v) ? (v as Theme) : "cork";
+
 export type Member = {
   id: string;
+  theme: Theme;
   lang: Lang;
   name: string;
   role: "admin" | "adult" | "child";

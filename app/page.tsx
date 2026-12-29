@@ -11,7 +11,14 @@ async function Home() {
 
   const [members, wishes, links] = await Promise.all([getFamilyMembers(me.familyId), getWishes(me.id), getGuestLinks(me.id)]);
   const today = new Date().toISOString().slice(0, 10);
-  return <WishApp me={me} members={members} wishes={wishes} links={links} today={today} />;
+  // оформление ставим сразу, до загрузки скриптов, чтобы страница не мигала темой по умолчанию
+  const setTheme = `document.documentElement.dataset.theme=${JSON.stringify(me.theme)}`;
+  return (
+    <>
+      <script dangerouslySetInnerHTML={{ __html: setTheme }} />
+      <WishApp me={me} members={members} wishes={wishes} links={links} today={today} />
+    </>
+  );
 }
 
 export default function Page() {

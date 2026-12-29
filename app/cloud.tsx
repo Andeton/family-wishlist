@@ -63,12 +63,15 @@ export default function Cloud({ nodes, sel, onSelect }: { nodes: CloudNode[]; se
     const fHand = css.getPropertyValue("--f-hand") || "cursive";
     const fUi = css.getPropertyValue("--f-ui") || "sans-serif";
     const fMono = css.getPropertyValue("--f-mono") || "monospace";
+    // цвета темы; облако пересоздаётся при её смене
+    const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+    const INK = v("--ink", "#f3ebdd"), MUTE = v("--mute", "#a59a8c"), LAMP = v("--lamp", "#f2b861"), EMPTY = v("--panel-2", "#2a231b"), BG = v("--bg", "#14110e"), DUST = v("--dust", "#ffe6bd");
     const still = matchMedia("(prefers-reduced-motion:reduce)").matches;
     const SPIN = still ? 0 : 0.0022;
     const pics = new Map<string, HTMLImageElement>();
     const dust = Array.from({ length: 380 }, (_, i) => {
       const u = Math.random() * 2 - 1, a = Math.random() * 6.283, r = Math.sqrt(1 - u * u), k = 0.3 + Math.random() * 1.2;
-      return { p: [Math.cos(a) * r * k, u * k, Math.sin(a) * r * k] as Vec, s: 0.6 + Math.random() * 1.3, c: i % 3 ? "#ffe6bd" : "#f2b861" };
+      return { p: [Math.cos(a) * r * k, u * k, Math.sin(a) * r * k] as Vec, s: 0.6 + Math.random() * 1.3, c: i % 3 ? DUST : LAMP };
     });
     let rot = [1, 0, 0, 0, 1, 0, 0, 0, 1], vy = SPIN, vx = 0, cw = 0, ch = 0, raf = 0;
     let drag: { x: number; y: number; m: number } | null = null;
@@ -124,7 +127,7 @@ export default function Cloud({ nodes, sel, onSelect }: { nodes: CloudNode[]; se
           if (im) {
             const q = Math.min(im.naturalWidth, im.naturalHeight);
             cx.drawImage(im, (im.naturalWidth - q) / 2, (im.naturalHeight - q) / 2, q, q, x - r, y - r, r * 2, r * 2);
-          } else { cx.fillStyle = "#2a231b"; cx.fill(); }
+          } else { cx.fillStyle = EMPTY; cx.fill(); }
           cx.restore(); cx.strokeStyle = c; cx.lineWidth = Math.max(1.5, r * 0.09); cx.beginPath(); cx.arc(x, y, r, 0, 7); cx.stroke();
         } else {
           // желание без фото: стикер
@@ -140,8 +143,8 @@ export default function Cloud({ nodes, sel, onSelect }: { nodes: CloudNode[]; se
           }
           cx.restore();
         }
-        if (n.taken) { cx.fillStyle = "#f2b861"; cx.strokeStyle = "#14110e"; cx.lineWidth = 2; cx.beginPath(); cx.arc(x + r * 0.72, y - r * 0.72, Math.max(4, r * 0.17), 0, 7); cx.fill(); cx.stroke(); }
-        if (sel === n.id || hover === n.id) { cx.globalAlpha = sel === n.id ? 1 : 0.6; cx.strokeStyle = "#fff"; cx.lineWidth = 2; cx.beginPath(); cx.arc(x, y, r + 6, 0, 7); cx.stroke(); }
+        if (n.taken) { cx.fillStyle = LAMP; cx.strokeStyle = BG; cx.lineWidth = 2; cx.beginPath(); cx.arc(x + r * 0.72, y - r * 0.72, Math.max(4, r * 0.17), 0, 7); cx.fill(); cx.stroke(); }
+        if (sel === n.id || hover === n.id) { cx.globalAlpha = sel === n.id ? 1 : 0.6; cx.strokeStyle = INK; cx.lineWidth = 2; cx.beginPath(); cx.arc(x, y, r + 6, 0, 7); cx.stroke(); }
       }
       // подписи: от ближних к дальним, без наложений
       const taken: number[][] = [];
@@ -155,8 +158,8 @@ export default function Cloud({ nodes, sel, onSelect }: { nodes: CloudNode[]; se
         const mx = small ? 20 : 28, t = p.n.title.length > mx ? p.n.title.slice(0, mx - 1) + "…" : p.n.title, tw = cx.measureText(t).width / 2 + 6;
         const x = Math.max(tw, Math.min(cw - tw, p.x)), y = p.y + p.r + fs + 7, b = [x - tw, y - fs, x + tw, y + (h ? fs + 6 : 4)];
         if (!h && taken.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1])) continue;
-        taken.push(b); cx.globalAlpha = la; cx.fillStyle = "#f3ebdd"; cx.fillText(t, x, y);
-        if (h) { cx.font = `400 11px ${fMono}`; cx.fillStyle = "#a59a8c"; cx.fillText(p.n.sub, x, y + fs + 3); }
+        taken.push(b); cx.globalAlpha = la; cx.fillStyle = INK; cx.fillText(t, x, y);
+        if (h) { cx.font = `400 11px ${fMono}`; cx.fillStyle = MUTE; cx.fillText(p.n.sub, x, y + fs + 3); }
       }
       cx.globalAlpha = 1;
     }
