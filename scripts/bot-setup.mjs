@@ -32,6 +32,8 @@ try {
   await call("setWebhook", { url: `${base}/api/telegram/webhook`, secret_token: secret, allowed_updates: ["message", "callback_query"] });
   await call("setMyCommands", {
     commands: [
+      { command: "add", description: "Как добавить желание" },
+      { command: "list", description: "Мои желания" },
       { command: "login", description: "Ссылка для входа в браузере" },
       { command: "invite", description: "Пригласить в семью" },
       { command: "birthday", description: "Указать день рождения: /birthday 14.02" },

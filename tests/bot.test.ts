@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createBot, nextOccurrence } from "@/lib/bot";
+import { createBot, MENU, nextOccurrence } from "@/lib/bot";
 import { imageSrc } from "@/lib/data";
 import { db } from "@/lib/db";
 import { hashToken } from "@/lib/tokens";
@@ -62,6 +62,8 @@ async function press(from: ReturnType<typeof user>, data: string) {
 }
 const sent = () => calls.filter((c) => c.method === "sendMessage").map((c) => c.payload.text as string);
 const lastText = () => sent().at(-1) ?? "";
+/** Подписи кнопок под последним сообщением бота, по строкам. */
+const labels = () => (calls.at(-1)!.payload.reply_markup.inline_keyboard as { text: string }[][]).map((row) => row.map((b) => b.text));
 const answered = () => calls.filter((c) => c.method === "answerCallbackQuery").at(-1)?.payload.text as string | undefined;
 const member = async (u: { id: number }) => (await sql`select * from members where telegram_id = ${u.id}`)[0];
 const wishes = async (u: { id: number }) => sql`select w.*, w.due_date::text as due from wishes w join members m on m.id = w.created_by where m.telegram_id = ${u.id} order by w.created_at`;
@@ -152,17 +154,23 @@ describe("желания", () => {
     await say(M, "Новый шлем\nразмер L, матовый");
     const [w] = await wishes(M);
     expect(w).toMatchObject({ title: "Новый шлем", description: "размер L, матовый", kind: "thing", owner_id: (await member(M)).id, tg_message_id: String(messageId) });
-    expect(lastText()).toContain("пришлите фото ответом");
+    expect(lastText()).toContain("Добавил на доску: «Новый шлем»");
+    expect(lastText()).toContain("Когда: без даты\nДля кого: для меня\nЧто это: вещь");
+    expect(labels()).toEqual([["✓ Без даты", "К Новому году", "Ко дню рождения"], ["✓ Для меня", "Для всей семьи"], ["✓ Вещь", "Впечатление"], ["🖼 Добавить фото", "🗑 Удалить"], ["Открыть доску"]]);
 
     await press(M, `due:${w.id}:bday`);
     expect((await wishes(M))[0].due).toBe("2027-05-03");
     await press(M, `due:${w.id}:ny`);
     expect((await wishes(M))[0].due).toBe("2026-12-31");
-    await press(M, `kind:${w.id}`);
-    await press(M, `own:${w.id}`);
+    await press(M, `kind:${w.id}:experience`);
+    await press(M, `own:${w.id}:fam`);
     expect((await wishes(M))[0]).toMatchObject({ kind: "experience", owner_id: null });
     expect(calls.at(-1)).toMatchObject({ method: "editMessageText" });
-    expect(calls.at(-1)!.payload.text).toContain("Впечатление · общее для семьи · к 31 дек 2026");
+    expect(calls.at(-1)!.payload.text).toContain("Когда: к 31 дек 2026\nДля кого: для всей семьи\nЧто это: впечатление");
+    expect(labels().slice(0, 3)).toEqual([["Без даты", "✓ К Новому году", "Ко дню рождения"], ["Для меня", "✓ Для всей семьи"], ["Вещь", "✓ Впечатление"]]);
+    // повторное нажатие выбранного ничего не ломает
+    await press(M, `own:${w.id}:fam`);
+    expect((await wishes(M))[0].owner_id).toBeNull();
   });
 
   it("чужое желание кнопками не изменить", async () => {
@@ -223,6 +231,48 @@ describe("желания", () => {
     await press(A, `del:${w.id}`);
     expect((await wishes(A))[0].status).toBe("archived");
     expect(calls.at(-1)!.payload.text).toContain("Удалено");
+  });
+
+  it("кнопки старых сообщений без значения по-прежнему переключают", async () => {
+    await say(L, "Самокат");
+    const w = (await wishes(L)).at(-1)!;
+    await press(L, `kind:${w.id}`);
+    await press(L, `own:${w.id}`);
+    expect((await wishes(L)).at(-1)).toMatchObject({ kind: "experience", owner_id: null });
+    await press(L, `own:${w.id}`);
+    await press(L, `due:${w.id}:bday`);
+    expect(calls.at(-1)!.payload.text).toContain("укажите день рождения");
+    expect((await wishes(L)).at(-1)).toMatchObject({ owner_id: (await member(L)).id, due: null });
+  });
+
+  it("«Добавить фото» просит фото ответом, и оно попадает к этому желанию", async () => {
+    await say(L, "Конструктор");
+    await say(L, "Мяч");
+    const all = await wishes(L);
+    const target = all.find((x) => x.title === "Конструктор")!;
+    await press(L, `pic:${target.id}`);
+    expect(calls.at(-1)!.payload).toMatchObject({ text: "Пришлите фото для «Конструктор».", reply_markup: { force_reply: true } });
+    await photo(L, { reply_to_message: { message_id: messageId } });
+    const after = await wishes(L);
+    expect(after.find((x) => x.title === "Конструктор")!.image_path).toBe("tg:medium");
+    expect(after.find((x) => x.title === "Мяч")!.image_path).toBeNull();
+  });
+
+  it("меню: как добавить, мои желания, приглашение; текст кнопки не становится желанием", async () => {
+    const before = (await wishes(L)).length;
+    await say(L, MENU.add);
+    expect(lastText()).toContain("ссылку на товар");
+    expect(calls.at(-1)!.payload.reply_markup.keyboard[0].map((b: { text: string }) => b.text)).toEqual([MENU.add, MENU.list]);
+    await say(L, MENU.list);
+    expect(lastText()).toMatch(/^Ваши желания \(\d+\):/);
+    expect(lastText()).toContain("• Конструктор");
+    await say(L, MENU.help);
+    expect(lastText()).toContain("/login");
+    await say(L, MENU.invite);
+    expect(lastText()).toBe("Приглашать в семью могут взрослые.");
+    await say(L, "/add");
+    expect(lastText()).toContain("ссылку на товар");
+    expect((await wishes(L)).length).toBe(before);
   });
 });
 
