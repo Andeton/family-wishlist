@@ -8,8 +8,13 @@ export type Member = {
 
 export type WishKind = "thing" | "experience" | "goal";
 
+export type Layout = "wide" | "narrow";
+/** Место карточки на доске в долях её ширины; t: когда её трогали. */
+export type Place = { x: number; y: number; w: number; t: number };
+
 export type Wish = {
   id: string;
+  board: Partial<Record<Layout, Place>>;
   ownerId: string | null; // null: общее желание семьи
   kind: WishKind;
   title: string;

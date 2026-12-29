@@ -51,6 +51,22 @@ export const advanceGoal = async (id: string) => run(id, (me) => db()`select adv
 export const completeWish = async (id: string) => run(id, (me) => db()`select complete_wish(${me}, ${id})`);
 export const archiveWish = async (id: string) => run(id, (me) => db()`select archive_wish(${me}, ${id})`);
 
+/** Место карточки на доске. Страницу не обновляем: доска уже показывает новое место. */
+export async function placeWish(id: string, layout: string, x: number, y: number, w: number): Promise<ActionResult> {
+  const meId = await sessionMemberId();
+  if (!meId) return { ok: false, error: "Сессия закончилась. Войдите заново." };
+  if (!UUID.test(String(id)) || ![x, y, w].every(Number.isFinite)) return { ok: false, error: MESSAGES.forbidden };
+  try {
+    await db()`select place_wish(${meId}, ${id}, ${String(layout)}, ${x}, ${y}, ${w})`;
+  } catch (e) {
+    if (!dbErrorCode(e)) throw e;
+    return { ok: false, error: MESSAGES.forbidden };
+  }
+  return { ok: true };
+}
+
+export const resetBoard = async (layout: string) => run(null, (me) => db()`select reset_board(${me}, ${String(layout)})`);
+
 export async function contribute(id: string, amount: number) {
   if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) return { ok: false, error: "Неверная сумма." } as const;
   return run(id, (me) => db()`select contribute_to_wish(${me}, ${id}, ${Math.round(amount)})`);

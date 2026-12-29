@@ -1,9 +1,10 @@
 "use client";
 
 import { type CSSProperties, type ReactNode, useEffect, useState, useTransition } from "react";
-import { fmtDate, fmtShort, hash, money, relDays } from "@/lib/format";
+import { fmtDate, fmtShort, money, relDays } from "@/lib/format";
 import type { ActionResult, GuestLink, Member, Wish } from "@/lib/types";
 import * as act from "./actions";
+import Board from "./board";
 import Cloud from "./cloud";
 
 type View = "board" | "cloud" | "list";
@@ -118,23 +119,19 @@ export default function WishApp({ me, members, wishes, links, today }: { me: Mem
           </>
         )}
         {view === "board" && (
-          <div className="boardwrap">
-            <div className="frame">
-              <div className="cork">
-                {shown.map((w) => {
-                  const st = status(w), c = owner(w).color;
-                  return (
-                    <button key={w.id} className="pin" onClick={() => setSel(w.id)} style={{ "--c": c, "--r": ((hash(w.id) % 50) / 10 - 2.5).toFixed(1) + "deg" } as CSSProperties}>
-                      <i className={w.kind === "experience" && w.image ? "washi" : "head"} />
-                      <Paper w={w} color={c} foot={<><span>{owner(w).name}{w.due ? " · к " + fmtShort(w.due) : ""}</span><span>{w.price ? money(w.price) : ""}</span></>} />
-                      {taken(w) && <span className="stamp">{st.c === "mine" ? "дарю я" : "занято"}</span>}
-                    </button>
-                  );
-                })}
-                {!shown.length && <p className="hand" style={{ color: "#3a2a17" }}>Пока пусто. Добавьте первое желание.</p>}
-              </div>
-            </div>
-          </div>
+          <Board
+            wishes={shown}
+            color={(w) => owner(w).color}
+            onOpen={setSel}
+            run={run}
+            card={(w) => (
+              <>
+                <i className={w.kind === "experience" && w.image ? "washi" : "head"} />
+                <Paper w={w} color={owner(w).color} foot={<><span>{owner(w).name}{w.due ? " · к " + fmtShort(w.due) : ""}</span><span>{w.price ? money(w.price) : ""}</span></>} />
+                {taken(w) && <span className="stamp">{status(w).c === "mine" ? "дарю я" : "занято"}</span>}
+              </>
+            )}
+          />
         )}
         {view === "list" && (
           <div className="listwrap">

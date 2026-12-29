@@ -208,3 +208,23 @@ body.scroll{overflow:auto}
 .gform input{flex:1;min-width:0;font:inherit;font-size:13px;padding:5px 7px;border:1px solid #cfc7b8;border-radius:6px;background:#fff;color:var(--pen)}
 .gform button{font-size:13px;padding:5px 9px;border-radius:6px;background:var(--pen);color:var(--paper)}
 .gnote{font:400 11px var(--f-mono);color:#7a7268;margin-top:6px}
+
+/* доска: свободная раскладка. Карточки стоят абсолютно, размеры внутри считаются от ширины карточки */
+.cork.free{columns:auto;padding:0;min-width:0}
+.cork.free .pin{position:absolute;margin:0;container-type:inline-size;touch-action:pan-x pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
+.cork.free .pin.drag{transition:none;transform:rotate(0) scale(1.02);cursor:grabbing}
+.cork.free.arrange .pin{touch-action:none}
+.cork.free .pin img{pointer-events:none}
+.cork.free .pola{padding:4.5cqw 4.5cqw 5cqw}
+.cork.free .hand{font-size:clamp(11px,11cqw,60px)}
+.cork.free .pola .hand{margin-top:4.5cqw}
+.cork.free .sticky{padding:13cqw 8cqw 6cqw}
+.cork.free .sticky .hand{font-size:clamp(12px,12.5cqw,70px)}
+.cork.free .foot{font-size:clamp(8px,5.25cqw,26px);margin-top:3.5cqw}
+.cork.free .stamp{font-size:clamp(8px,6cqw,30px);padding:1cqw 4cqw}
+.cork.free .boxes i{width:6cqw;height:6cqw}
+.grip{position:absolute;right:-6px;bottom:-6px;width:26px;height:26px;z-index:3;cursor:nwse-resize;opacity:0;touch-action:none;
+  background:linear-gradient(135deg,transparent 0 50%,rgba(20,12,4,.75) 50% 58%,transparent 58% 68%,rgba(20,12,4,.75) 68% 76%,transparent 76% 86%,rgba(20,12,4,.75) 86% 94%,transparent 94%)}
+.pin:hover .grip,.pin.drag .grip,.arrange .grip{opacity:1}
+.boardtools{position:sticky;left:0;bottom:8px;display:flex;gap:8px;justify-content:flex-end;margin-top:-44px;padding-right:22px;pointer-events:none}
+.boardtools .btn{pointer-events:auto;background:rgba(20,17,14,.86);backdrop-filter:blur(6px)}

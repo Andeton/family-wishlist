@@ -31,14 +31,18 @@ export async function getFamilyMembers(familyId: string): Promise<Member[]> {
 /** Все желания семьи глазами зрителя. Что скрыто от него, решает база. */
 export async function getWishes(viewerId: string): Promise<Wish[]> {
   const sql = db();
-  const [wishes, comments, contributions] = await Promise.all([
+  const [wishes, comments, contributions, boards] = await Promise.all([
     sql`select w.*, w.due_date::text as due, (w.created_at at time zone 'UTC')::date::text as added
           from wishes_for_viewer(${viewerId}) w order by w.created_at`,
     sql`select * from comments_for_viewer(${viewerId})`,
     sql`select * from contributions_for_viewer(${viewerId})`,
+    sql`select id, board from wishes
+         where family_id = (select family_id from members where id = ${viewerId}) and board <> '{}'`,
   ]);
+  const board = new Map(boards.map((b) => [b.id, b.board]));
   return wishes.map((w) => ({
     id: w.id,
+    board: board.get(w.id) ?? {},
     ownerId: w.owner_id,
     kind: w.kind,
     title: w.title,
